@@ -6,7 +6,9 @@
 #   make release  optimized build
 #   make clean    remove build output
 #
-# Uses only system frameworks (OpenGL, GLUT, CoreText) - nothing to install.
+# Window / input: GLFW 3.4, bundled in SimpleGame/Dependencies/GLFW
+# (universal static library - Intel and Apple Silicon). Everything else is a
+# system framework (OpenGL, CoreText). Nothing to install.
 # ---------------------------------------------------------------------------
 
 CXX      := clang++
@@ -15,16 +17,20 @@ BUILD    := build
 TARGET   := $(BUILD)/SimpleGame
 
 SOURCES  := $(wildcard $(SRC_DIR)/*.cpp)
-# macOS 전용 Objective-C++ (키보드를 자리로 읽는 PhysicalKeyboard.mm)
+# macOS 전용 Objective-C++이 생기면 함께 빌드한다(지금은 없다)
 MM_SOURCES := $(wildcard $(SRC_DIR)/*.mm)
 OBJECTS  := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD)/%.o,$(SOURCES)) \
             $(patsubst $(SRC_DIR)/%.mm,$(BUILD)/%.o,$(MM_SOURCES))
 DEPS     := $(OBJECTS:.o=.d)
 
+# GLFW 정적 라이브러리와 그것이 기대는 시스템 프레임워크(Cocoa · IOKit · CoreFoundation)
+GLFW_DIR := $(SRC_DIR)/Dependencies/GLFW
+GLFW_LIB := $(GLFW_DIR)/lib-macos/libglfw3.a
+
 CXXFLAGS := -std=c++17 -I$(SRC_DIR) -Wall -Wno-deprecated-declarations -MMD -MP
-LDFLAGS  := -framework OpenGL -framework GLUT \
-            -framework CoreText -framework CoreGraphics -framework CoreFoundation \
-            -framework AppKit
+LDFLAGS  := $(GLFW_LIB) \
+            -framework OpenGL -framework Cocoa -framework IOKit \
+            -framework CoreText -framework CoreGraphics -framework CoreFoundation
 
 CONFIG   ?= debug
 ifeq ($(CONFIG),release)
@@ -37,7 +43,7 @@ endif
 
 all: $(TARGET) $(BUILD)/Shaders $(BUILD)/Monitor
 
-$(TARGET): $(OBJECTS)
+$(TARGET): $(OBJECTS) $(GLFW_LIB)
 	$(CXX) $(OBJECTS) $(LDFLAGS) -o $@
 
 $(BUILD)/%.o: $(SRC_DIR)/%.cpp | $(BUILD)

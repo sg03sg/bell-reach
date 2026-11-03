@@ -1,18 +1,28 @@
 #pragma once
 
 //
-// GLUT 콜백이 채우는 키 상태.
+// GLFW 콜백(SimpleGame.cpp)이 채우는 키 · 마우스 상태.
 //
-// GLUT는 "눌린 순간"과 "떼어진 순간"만 알려주기 때문에, 대각선 이동이나
+// 창은 "눌린 순간"과 "떼어진 순간"만 알려주기 때문에, 대각선 이동이나
 // 키를 누르고 있는 동안의 지속 이동을 하려면 상태를 따로 들고 있어야 한다.
+//
+// 글자 키는 영문 소문자로 받는다. GLFW는 키를 글자가 아니라 키보드 위의 자리로
+// 알려 주므로, 한글 입력 상태에서도 F 자리는 'f'로 들어온다.
 //
 class Input
 {
 public:
 	void OnKeyDown(unsigned char key);
 	void OnKeyUp(unsigned char key);
+	// 글자가 없는 키. 방향키만 쓴다.
+	enum SpecialKey { kKeyLeft = 0, kKeyRight, kKeyUp, kKeyDown, kSpecialKeys };
+
 	void OnSpecialKeyDown(int key);
 	void OnSpecialKeyUp(int key);
+
+	// 창을 놓쳤다. 누르고 있던 것은 떼는 소식이 오지 않으므로 모두 뗀 것으로 친다.
+	// 휠의 합(WheelTotal)은 건드리지 않는다 — 읽는 쪽이 차이로 쓰기 때문이다.
+	void ReleaseAll();
 
 	bool MoveLeft() const;
 	bool MoveRight() const;
@@ -45,7 +55,7 @@ public:
 
 	// ── 마우스 ──
 	// 좌표는 HUD와 같은 렌더러 좌표계다(화면 가운데가 원점, y가 위). 창 픽셀을
-	// 바꾸는 일은 GLUT 콜백(SimpleGame.cpp)이 창 크기를 보고 한다.
+	// 바꾸는 일은 GLFW 콜백(SimpleGame.cpp)이 창 크기를 보고 한다.
 	enum MouseButton { kMouseLeft = 0, kMouseRight = 1, kMouseButtons = 2 };
 
 	void OnMouseButton(int button, bool down, float x, float y);
@@ -64,7 +74,7 @@ public:
 
 private:
 	bool m_Ascii[256] = { false };
-	bool m_Special[256] = { false };
+	bool m_Special[kSpecialKeys] = { false };
 
 	float m_MouseX = 0.0f;
 	float m_MouseY = 0.0f;

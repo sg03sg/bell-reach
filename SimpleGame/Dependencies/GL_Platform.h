@@ -25,7 +25,7 @@ inline int glewInit()
 
 inline bool glewIsSupported(const char* /*name*/)
 {
-	// The GLUT core profile context created in main() is 3.3+ on every
+	// The GLFW core profile context created in main() is 3.3+ on every
 	// Mac that can run this project.
 	return true;
 }

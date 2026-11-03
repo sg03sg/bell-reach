@@ -1,8 +1,6 @@
 #include "stdafx.h"
 #include "Input.h"
 
-#include "Dependencies/GLUT_Platform.h"
-
 #include <cctype>
 
 void Input::OnKeyDown(unsigned char key)
@@ -19,7 +17,7 @@ void Input::OnKeyUp(unsigned char key)
 
 void Input::OnSpecialKeyDown(int key)
 {
-	if (key >= 0 && key < 256)
+	if (key >= 0 && key < kSpecialKeys)
 	{
 		m_Special[key] = true;
 	}
@@ -27,10 +25,17 @@ void Input::OnSpecialKeyDown(int key)
 
 void Input::OnSpecialKeyUp(int key)
 {
-	if (key >= 0 && key < 256)
+	if (key >= 0 && key < kSpecialKeys)
 	{
 		m_Special[key] = false;
 	}
+}
+
+void Input::ReleaseAll()
+{
+	for (bool& key : m_Ascii)   { key = false; }
+	for (bool& key : m_Special) { key = false; }
+	for (bool& button : m_MouseDown) { button = false; }
 }
 
 bool Input::IsPressed(unsigned char key) const
@@ -40,22 +45,22 @@ bool Input::IsPressed(unsigned char key) const
 
 bool Input::MoveLeft() const
 {
-	return m_Ascii['a'] || m_Special[GLUT_KEY_LEFT];
+	return m_Ascii['a'] || m_Special[kKeyLeft];
 }
 
 bool Input::MoveRight() const
 {
-	return m_Ascii['d'] || m_Special[GLUT_KEY_RIGHT];
+	return m_Ascii['d'] || m_Special[kKeyRight];
 }
 
 bool Input::MoveUp() const
 {
-	return m_Ascii['w'] || m_Special[GLUT_KEY_UP];
+	return m_Ascii['w'] || m_Special[kKeyUp];
 }
 
 bool Input::MoveDown() const
 {
-	return m_Ascii['s'] || m_Special[GLUT_KEY_DOWN];
+	return m_Ascii['s'] || m_Special[kKeyDown];
 }
 
 bool Input::Interact() const

@@ -15,10 +15,10 @@
 ## 프로젝트 맥락
 
 - **1인 개발.** 대학 소프트웨어공학 수업 과제로 시작했고, 학기 이후에도 계속 갈 장기 프로젝트
-- **C++ / OpenGL 3.3 Core Profile / GLUT.** 엔진 없이 직접 만든다
+- **C++ / OpenGL 3.3 Core Profile / GLFW.** 엔진 없이 직접 만든다
 - **크로스 플랫폼**: macOS(Makefile) + Windows(Visual Studio). 둘 다 빌드된다
 - 약 10,400줄, 커밋 7개
-- 외부 라이브러리 없음. 시스템 프레임워크만 쓴다(OpenGL, GLUT, CoreText/GDI)
+- 외부 라이브러리는 GLFW 3.4(창 · 입력)와 Windows의 GLEW뿐이고, 둘 다 저장소에 들어 있다(`SimpleGame/Dependencies`). 나머지는 시스템 프레임워크(OpenGL, CoreText/GDI)
 
 ---
 

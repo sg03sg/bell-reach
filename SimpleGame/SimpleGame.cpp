@@ -16,8 +16,8 @@ but WITHOUT ANY WARRANTY.
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
-#include "Dependencies/GL_Platform.h"
-#include "Dependencies/GLUT_Platform.h"
+#include "Dependencies/GL_Platform.h"     // GL 헤더가 먼저다(GLFW_Platform.h 참고)
+#include "Dependencies/GLFW_Platform.h"
 
 #include "Renderer.h"
 #include "Game.h"
@@ -25,10 +25,6 @@ but WITHOUT ANY WARRANTY.
 #include "PostProcess.h"
 #include "Monitor.h"
 #include "Profiler.h"
-#if defined(__APPLE__)
-#include "PhysicalKeyboard.h"
-#endif
-
 // 맵이 30 x 20 타일, 타일 한 칸이 32픽셀이므로 창 크기가 결정된다.
 const int WINDOW_WIDTH = 960;
 const int WINDOW_HEIGHT = 640;
@@ -38,7 +34,8 @@ Game g_Game;
 Input g_Input;
 PostProcess g_Post;
 
-int g_PreviousTimeMs = 0;
+GLFWwindow* g_Window = NULL;
+double g_PreviousTime = 0.0;
 
 // ── 개발용 자동 캡처 ─────────────────────────────────────────────
 // `SimpleGame --shot <경로>` 로 실행하면 정해진 경로를 걸어다닌 뒤
@@ -186,17 +183,19 @@ void RenderScene(void)
 	if (g_ShotMode && g_ShotElapsed > 4.5f)
 	{
 		SaveFramebuffer(g_ShotPath);
-		exit(0);
+		glfwSetWindowShouldClose(g_Window, GLFW_TRUE);
+		return;
 	}
 
-	glutSwapBuffers();
+	glfwSwapBuffers(g_Window);
 }
 
 void Idle(void)
 {
-	const int nowMs = glutGet(GLUT_ELAPSED_TIME);
-	const float measuredSeconds = (nowMs - g_PreviousTimeMs) / 1000.0f;
-	g_PreviousTimeMs = nowMs;
+	// GLUT 시절에는 밀리초 정수였다. GLFW의 시계는 마이크로초보다 촘촘하다.
+	const double now = glfwGetTime();
+	const float measuredSeconds = static_cast<float>(now - g_PreviousTime);
+	g_PreviousTime = now;
 
 	// 프로파일러에는 자르기 전의 값을 준다. 잘라서 넘기면 진짜 튄 프레임이 감춰진다.
 	g_FrameStats.seconds = measuredSeconds;
@@ -216,47 +215,39 @@ void Idle(void)
 	}
 
 	g_Game.Update(deltaSeconds, g_Input);
-
-	glutPostRedisplay();
 }
 
-// 창 픽셀(왼쪽 위가 원점, y 아래) → HUD 좌표(가운데가 원점, y 위).
+// 창 좌표(왼쪽 위가 원점, y 아래) → HUD 좌표(가운데가 원점, y 위).
 // 창을 늘려도 게임은 960x640 논리 화면으로 그려지므로 창 크기로 나눠 맞춘다.
-void ToHudCoordinates(int x, int y, float& outX, float& outY)
+void ToHudCoordinates(double x, double y, float& outX, float& outY)
 {
-	const int width = glutGet(GLUT_WINDOW_WIDTH);
-	const int height = glutGet(GLUT_WINDOW_HEIGHT);
+	int width = 0;
+	int height = 0;
+	glfwGetWindowSize(g_Window, &width, &height);
 	const float scaleX = (width > 0) ? static_cast<float>(WINDOW_WIDTH) / width : 1.0f;
 	const float scaleY = (height > 0) ? static_cast<float>(WINDOW_HEIGHT) / height : 1.0f;
-	outX = x * scaleX - WINDOW_WIDTH * 0.5f;
-	outY = WINDOW_HEIGHT * 0.5f - y * scaleY;
+	outX = static_cast<float>(x) * scaleX - WINDOW_WIDTH * 0.5f;
+	outY = WINDOW_HEIGHT * 0.5f - static_cast<float>(y) * scaleY;
 }
 
-void MouseInput(int button, int state, int x, int y)
+void MouseInput(GLFWwindow* window, int button, int action, int /*mods*/)
 {
+	double x = 0.0;
+	double y = 0.0;
+	glfwGetCursorPos(window, &x, &y);
 	float hudX = 0.0f;
 	float hudY = 0.0f;
 	ToHudCoordinates(x, y, hudX, hudY);
 
-	// freeglut(Windows)는 휠을 3 · 4번 단추로 알려 준다. macOS는 PhysicalKeyboard가 받는다.
-	if (button == 3 || button == 4)
-	{
-		if (state == GLUT_DOWN)
-		{
-			g_Input.OnWheel(button == 3 ? 1.0f : -1.0f);
-		}
-		return;
-	}
-
-	const int which = (button == GLUT_LEFT_BUTTON) ? Input::kMouseLeft
-	                : (button == GLUT_RIGHT_BUTTON) ? Input::kMouseRight : -1;
+	const int which = (button == GLFW_MOUSE_BUTTON_LEFT) ? Input::kMouseLeft
+	                : (button == GLFW_MOUSE_BUTTON_RIGHT) ? Input::kMouseRight : -1;
 	if (which >= 0)
 	{
-		g_Input.OnMouseButton(which, state == GLUT_DOWN, hudX, hudY);
+		g_Input.OnMouseButton(which, action == GLFW_PRESS, hudX, hudY);
 	}
 }
 
-void MouseMotion(int x, int y)
+void MouseMotion(GLFWwindow* /*window*/, double x, double y)
 {
 	float hudX = 0.0f;
 	float hudY = 0.0f;
@@ -264,80 +255,151 @@ void MouseMotion(int x, int y)
 	g_Input.OnMouseMove(hudX, hudY);
 }
 
-#if defined(__APPLE__)
-void ScrollInput(float amount)
+// 휠 한 칸이 1. 트랙패드는 GLFW가 잘게 나눠 준다(macOS는 픽셀의 1/10).
+void ScrollInput(GLFWwindow* /*window*/, double /*x*/, double y)
 {
-	g_Input.OnWheel(amount);
+	g_Input.OnWheel(static_cast<float>(y));
 }
-#endif
 
-void KeyInput(unsigned char key, int x, int y)
+// 켜고 끄는 개발용 키. 누른 순간 한 번만 먹는다. 게임 조작으로 넘기지 않으면 true.
+bool HandleToggleKey(unsigned char key)
 {
-	// 한글 입력기가 보낸 글자 조각은 무시한다. 조작은 자리로 받는다(PhysicalKeyboard.h).
-	if (key >= 128)
-	{
-		return;
-	}
-
 	if (key == 27)  // ESC — 열린 창(지도 · 가방 · 거래)이 있으면 그것부터 닫는다
 	{
-		if (g_Game.CloseOverlay())
+		if (!g_Game.CloseOverlay())
 		{
-			return;
+			glfwSetWindowShouldClose(g_Window, GLFW_TRUE);
 		}
-		exit(0);
+		return true;
 	}
 
 	// 후처리 전후를 바로 비교할 수 있게 한다.
-	if (key == 'p' || key == 'P')
+	if (key == 'p')
 	{
 		g_Post.SetEnabled(!g_Post.IsEnabled());
 		std::cout << "후처리 " << (g_Post.IsEnabled() ? "켜짐" : "꺼짐") << "\n";
-		return;
+		return true;
 	}
 	// 모아 그리기 전후를 바로 비교할 수 있게 한다.
 	// 켜고 끌 때 드로우 콜이 어떻게 바뀌는지가 다음 [성능] 줄에 바로 나온다.
-	if (key == 'b' || key == 'B')
+	if (key == 'b')
 	{
 		g_Renderer->SetBatching(!g_Renderer->IsBatching());
 		std::cout << "모아 그리기 " << (g_Renderer->IsBatching() ? "켜짐" : "꺼짐") << "\n";
-		return;
+		return true;
 	}
 	// 어둠 위의 연무를 켜고 끈다. 있을 때와 없을 때를 바로 비교할 수 있게.
-	if (key == 'g' || key == 'G')
+	if (key == 'g')
 	{
 		g_Game.ToggleMist();
 		std::cout << "연무 " << (g_Game.IsMistVisible() ? "켜짐" : "꺼짐") << "\n";
-		return;
+		return true;
 	}
-	if (key == 't' || key == 'T')
+	if (key == 't')
 	{
 		g_Post.settings.toneMapper = 1 - g_Post.settings.toneMapper;
 		std::cout << "톤 매핑: " << (g_Post.settings.toneMapper == 1 ? "ACES" : "어깨 곡선") << "\n";
+		return true;
+	}
+	return false;
+}
+
+//
+// GLFW의 키 번호를 게임이 쓰는 글자로 바꾼다.
+//
+// GLFW는 키를 글자가 아니라 키보드 위의 자리(미국 배열 기준)로 알려 준다.
+// 그래서 한글 입력 상태에서 F 자리를 누르면 'ㄹ'이 아니라 GLFW_KEY_F가 온다 —
+// 예전에 macOS에서 따로 키보드를 읽던 일(PhysicalKeyboard.mm)이 필요 없어졌다.
+//
+unsigned char ToGameKey(int key)
+{
+	if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z)
+	{
+		return static_cast<unsigned char>('a' + (key - GLFW_KEY_A));
+	}
+	if (key >= GLFW_KEY_0 && key <= GLFW_KEY_9)
+	{
+		return static_cast<unsigned char>('0' + (key - GLFW_KEY_0));
+	}
+	if (key >= GLFW_KEY_KP_0 && key <= GLFW_KEY_KP_9)
+	{
+		return static_cast<unsigned char>('0' + (key - GLFW_KEY_KP_0));
+	}
+	switch (key)
+	{
+	case GLFW_KEY_SPACE:       return ' ';
+	case GLFW_KEY_TAB:         return '\t';   // 누르고 있는 동안 상태 창
+	case GLFW_KEY_ESCAPE:      return 27;
+	case GLFW_KEY_EQUAL:       return '=';    // 큰 지도 확대
+	case GLFW_KEY_KP_ADD:      return '=';
+	case GLFW_KEY_MINUS:       return '-';    // 큰 지도 축소
+	case GLFW_KEY_KP_SUBTRACT: return '-';
+	default:                   return 0;
+	}
+}
+
+int ToSpecialKey(int key)
+{
+	switch (key)
+	{
+	case GLFW_KEY_LEFT:  return Input::kKeyLeft;
+	case GLFW_KEY_RIGHT: return Input::kKeyRight;
+	case GLFW_KEY_UP:    return Input::kKeyUp;
+	case GLFW_KEY_DOWN:  return Input::kKeyDown;
+	default:             return -1;
+	}
+}
+
+void KeyInput(GLFWwindow* /*window*/, int key, int /*scancode*/, int action, int mods)
+{
+	// 누르고 있을 때 반복해 들어오는 것은 버린다(GLUT의 glutIgnoreKeyRepeat와 같다).
+	if (action == GLFW_REPEAT)
+	{
+		return;
+	}
+	const bool down = (action == GLFW_PRESS);
+
+	const int special = ToSpecialKey(key);
+	if (special >= 0)
+	{
+		if (down) { g_Input.OnSpecialKeyDown(special); }
+		else      { g_Input.OnSpecialKeyUp(special); }
 		return;
 	}
 
-	g_Input.OnKeyDown(key);
-}
-
-void KeyUpInput(unsigned char key, int x, int y)
-{
-	if (key >= 128)
+	const unsigned char ascii = ToGameKey(key);
+	if (ascii == 0)
 	{
 		return;
 	}
 
-	g_Input.OnKeyUp(key);
+	if (down)
+	{
+		// ⌘ · Ctrl과 함께 누른 것은 단축키다(⌘Q는 GLFW의 메뉴가 받는다). 게임 조작이 아니다.
+		if ((mods & (GLFW_MOD_SUPER | GLFW_MOD_CONTROL)) != 0)
+		{
+			return;
+		}
+		if (HandleToggleKey(ascii))
+		{
+			return;
+		}
+		g_Input.OnKeyDown(ascii);
+	}
+	else
+	{
+		// 떼는 것은 언제나 전한다. 누른 채 ⌘를 눌렀다 떼도 키가 붙어 있지 않게.
+		g_Input.OnKeyUp(ascii);
+	}
 }
 
-void SpecialKeyInput(int key, int x, int y)
+// 창을 놓치면 누르고 있던 키가 떼어졌다는 소식을 못 받는다. 다 뗀 것으로 친다.
+void FocusInput(GLFWwindow* /*window*/, int focused)
 {
-	g_Input.OnSpecialKeyDown(key);
-}
-
-void SpecialKeyUpInput(int key, int x, int y)
-{
-	g_Input.OnSpecialKeyUp(key);
+	if (!focused)
+	{
+		g_Input.ReleaseAll();
+	}
 }
 
 // 실행이 끝날 때 처음부터 끝까지의 요약을 한 줄 남긴다.
@@ -351,11 +413,20 @@ void PrintSessionSummary()
 	}
 }
 
-void Reshape(int width, int height)
+// 프레임버퍼(픽셀) 크기가 바뀌었다. 창 크기(화면 좌표)와 다를 수 있다.
+void Reshape(GLFWwindow* /*window*/, int width, int height)
 {
-	// 직접 등록하면 GLUT 기본 동작(뷰포트 갱신)이 사라지므로 대신 해 준다.
+	if (width <= 0 || height <= 0)
+	{
+		return;   // 최소화하면 0이 온다
+	}
 	glViewport(0, 0, width, height);
 	g_Post.Resize(width, height);
+}
+
+void PrintGlfwError(int code, const char* description)
+{
+	std::cout << "GLFW 오류 " << code << ": " << (description != NULL ? description : "") << "\n";
 }
 
 int main(int argc, char **argv)
@@ -392,18 +463,44 @@ int main(int argc, char **argv)
 		}
 	}
 
-	// Initialize GL things
-	glutInit(&argc, argv);
-#if defined(__APPLE__)
-	// macOS only exposes GLSL 3.30+ through a Core Profile context.
-	glutInitDisplayMode(GLUT_DEPTH | GLUT_DOUBLE | GLUT_RGBA | GLUT_3_2_CORE_PROFILE);
-#else
-	glutInitDisplayMode(GLUT_DEPTH | GLUT_DOUBLE | GLUT_RGBA);
-#endif
-	glutInitWindowPosition(0, 0);
-	glutInitWindowSize(WINDOW_WIDTH, WINDOW_HEIGHT);
-	glutCreateWindow("Bell Reach - Prototype M1");
+	// ── 창과 OpenGL 컨텍스트(GLFW) ──
+	glfwSetErrorCallback(PrintGlfwError);
+	if (!glfwInit())
+	{
+		std::cout << "GLFW를 시작하지 못했습니다.\n";
+		return 1;
+	}
 
+	// 셰이더가 GLSL 330이라 OpenGL 3.3이 있어야 한다.
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+	glfwWindowHint(GLFW_DEPTH_BITS, 24);
+	glfwWindowHint(GLFW_DOUBLEBUFFER, GLFW_TRUE);
+#if defined(__APPLE__)
+	// macOS는 GLSL 330을 코어 프로파일로만 준다(GLUT_3_2_CORE_PROFILE과 같다).
+	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+	glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+	// GLUT처럼 레티나 화면에서도 960x640 픽셀로 그린다. 켜면 같은 창에 픽셀이 네 배라
+	// 후처리(번짐 · 톤 매핑)가 네 배로 비싸진다.
+	glfwWindowHint(GLFW_COCOA_RETINA_FRAMEBUFFER, GLFW_FALSE);
+#endif
+	// Windows는 freeglut처럼 프로파일을 정하지 않는다(호환 프로파일, 3.3 이상).
+
+	g_Window = glfwCreateWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Bell Reach - Prototype M1", NULL, NULL);
+	if (g_Window == NULL)
+	{
+		std::cout << "창을 만들지 못했습니다. OpenGL 3.3을 지원하는 그래픽 드라이버가 필요합니다.\n";
+		glfwTerminate();
+		return 1;
+	}
+	glfwMakeContextCurrent(g_Window);
+
+	// 화면 주사율에 맞춰 그린다(수직 동기). GLUT 때와 같이 60fps로 돈다.
+	glfwSwapInterval(1);
+
+#if !defined(__APPLE__)
+	glewExperimental = GL_TRUE;   // 코어 프로파일의 함수까지 빠짐없이 읽는다
+#endif
 	glewInit();
 	if (glewIsSupported("GL_VERSION_3_0"))
 	{
@@ -484,36 +581,32 @@ int main(int argc, char **argv)
 		<< "   · 종탑 앞의 종탑지기를 쓰러뜨려야 종을 울릴 수 있다.\n"
 		<< "     종탑지기가 흩뿌리는 어둠 구슬은 집 벽과 나무에 막힌다.\n\n";
 
-	// 키를 누르고 있을 때 GLUT가 KeyDown을 반복 발생시키지 않도록 한다.
-	glutIgnoreKeyRepeat(1);
+	glfwSetKeyCallback(g_Window, KeyInput);
+	glfwSetMouseButtonCallback(g_Window, MouseInput);
+	glfwSetCursorPosCallback(g_Window, MouseMotion);   // 끌 때도, 그냥 움직일 때도
+	glfwSetScrollCallback(g_Window, ScrollInput);
+	glfwSetFramebufferSizeCallback(g_Window, Reshape);
+	glfwSetWindowFocusCallback(g_Window, FocusInput);
 
-	glutDisplayFunc(RenderScene);
-	glutReshapeFunc(Reshape);
-	glutIdleFunc(Idle);
-	glutKeyboardFunc(KeyInput);
-	glutKeyboardUpFunc(KeyUpInput);
-
-#if defined(__APPLE__)
-	// 한글 입력 상태에서도 WASD · F · E가 먹도록 키를 글자가 아니라 자리로 읽는다.
-	if (!InstallPhysicalKeyboard(KeyInput, KeyUpInput))
+	// ── 한 프레임 ── 입력을 받고, 세계를 굴리고, 그리고, 화면에 올린다.
+	// GLUT의 Idle → Display와 같은 순서다. 수직 동기가 이 고리의 박자를 맞춘다.
+	g_PreviousTime = glfwGetTime();
+	while (!glfwWindowShouldClose(g_Window))
 	{
-		std::cout << "키보드를 자리로 읽지 못했습니다. 한글 입력 상태에서는 조작이 안 될 수 있습니다.\n";
+		glfwPollEvents();
+		Idle();
+		if (glfwWindowShouldClose(g_Window))
+		{
+			break;   // 이번 입력에 ESC를 눌렀다
+		}
+		RenderScene();
 	}
-#endif
-	glutSpecialFunc(SpecialKeyInput);
-	glutSpecialUpFunc(SpecialKeyUpInput);
-	glutMouseFunc(MouseInput);
-	glutMotionFunc(MouseMotion);          // 단추를 누른 채 움직일 때(끌기)
-	glutPassiveMotionFunc(MouseMotion);   // 그냥 움직일 때(가리키기)
-#if defined(__APPLE__)
-	InstallScrollWheel(ScrollInput);
-#endif
 
-	g_PreviousTimeMs = glutGet(GLUT_ELAPSED_TIME);
-
-	glutMainLoop();
-
+	// 컨텍스트가 살아 있을 때 GL 자원을 내려놓는다.
 	delete g_Renderer;
+	g_Renderer = NULL;
+	glfwDestroyWindow(g_Window);
+	glfwTerminate();
 
 	return 0;
 }
