@@ -6,7 +6,8 @@
 #
 # 좌표는 OBJ와 같다: Y 위, 캐릭터는 +Z를 본다, 캐릭터의 오른손은 -X, 1 = 타일 한 칸(32px).
 # 캐릭터 파트는 모두 같은 캐릭터 공간에 놓여 있다 — 원점(발밑)에 그대로 겹쳐 그리면 사람 하나가 된다.
-# 손에 드는 것(prop)만 원점이 손잡이라서 [socket] 자리로 옮겨 붙인다.
+# 손에 드는 것(prop)만 원점이 손잡이라서 손 뼈(Hand.R / Hand.L) 자리로 옮겨 붙인다.
+# 어느 파트가 어느 뼈에 붙는지, 뼈대와 애니메이션은 Anim/<뼈대>.anim 에 있다.
 
 [gender]          # 인덱스 키 머리메시
 0  M  Chr_Head_M
@@ -36,12 +37,14 @@
 6  Wizard  Chr_Hat_Wizard  0  0
 7  PlagueMask  Chr_Hat_PlagueMask  0  1
 
-[outfit]          # 인덱스 키 몸통(남) 몸통(여) 오른팔 왼팔 오른다리 왼다리
-0  Pants  Chr_Torso_M_Pants  Chr_Torso_F_Pants  Chr_Arm_Cloth_R  Chr_Arm_Cloth_L  Chr_Leg_Pants_R  Chr_Leg_Pants_L
-1  Armor  Chr_Torso_M_Armor  Chr_Torso_F_Armor  Chr_Arm_Armor_R  Chr_Arm_Armor_L  Chr_Leg_Armor_R  Chr_Leg_Armor_L
-2  Archer  Chr_Torso_M_Archer  Chr_Torso_F_Archer  Chr_Arm_Leather_R  Chr_Arm_Leather_L  Chr_Leg_Pants_R  Chr_Leg_Pants_L
-3  Robe  Chr_Torso_M_Robe  Chr_Torso_F_Robe  Chr_Arm_Cloth_R  Chr_Arm_Cloth_L  Chr_Leg_Robe_R  Chr_Leg_Robe_L
-4  Apron  Chr_Torso_M_Apron  Chr_Torso_F_Apron  Chr_Arm_Cloth_R  Chr_Arm_Cloth_L  Chr_Leg_Pants_R  Chr_Leg_Pants_L
+[outfit]          # 인덱스 키 몸통(남) 몸통(여) 팔갈래 다리갈래
+# 팔 메시 = Chr_Arm_<팔갈래>_<Upper|Lower>_<R|L>        → 뼈 UpperArm.* / LowerArm.*
+# 다리 메시 = Chr_Leg_<다리갈래>_<Upper|Lower|Foot>_<R|L> → 뼈 UpperLeg.* / LowerLeg.* / Foot.*
+0  Pants  Chr_Torso_M_Pants  Chr_Torso_F_Pants  Cloth  Pants
+1  Armor  Chr_Torso_M_Armor  Chr_Torso_F_Armor  Armor  Armor
+2  Archer  Chr_Torso_M_Archer  Chr_Torso_F_Archer  Leather  Pants
+3  Robe  Chr_Torso_M_Robe  Chr_Torso_F_Robe  Cloth  Robe
+4  Apron  Chr_Torso_M_Apron  Chr_Torso_F_Apron  Cloth  Pants
 
 [back]            # 인덱스 키 메시
 0  Cloak  Chr_Back_Cloak
@@ -63,16 +66,27 @@
 10  Basket  Chr_Prop_Basket
 11  Letter  Chr_Prop_Letter
 
-[pivot]           # 관절 x y z  붙어 도는 파트 — 걷기 · 휘두르기는 이 점을 축으로 파트를 돌린다
-Head  0.000 0.780 0.000  head hair beard headwear
-ArmR  -0.200 0.755 0.000  armR propR
-ArmL  0.200 0.755 0.000  armL propL
-LegR  -0.085 0.420 0.000  legR
-LegL  0.085 0.420 0.000  legL
+[rig]             # 이름 뼈대파일   — 뼈 · 파트가 붙는 뼈 · 키프레임 클립
+Human  Anim/Human.anim
+Wolf  Anim/Wolf.anim
+Bear  Anim/Bear.anim
+Boar  Anim/Boar.anim
+Rat  Anim/Rat.anim
+Deer  Anim/Deer.anim
+Sheep  Anim/Sheep.anim
+Hen  Anim/Hen.anim
 
-[socket]          # 이름 x y z  손에 드는 것의 원점을 여기로 옮긴다
-HandR  -0.250 0.460 0.005
-HandL  0.250 0.460 0.005
+[clip]            # 모든 뼈대가 같은 이름의 클립 일곱 개를 가진다
+Idle Walk Run Jump TurnL90 TurnR90 Turn180
+
+[mob]             # 인덱스 키 종류 메시파일 뼈대파일 털(Fur) 털(FurSub)  — 털은 [palette.fur]
+0  Wolf  predator  Mob/Wolf.obj  Anim/Wolf.anim  0  1   # 늑대
+1  Bear  predator  Mob/Bear.obj  Anim/Bear.anim  2  3   # 곰
+2  Boar  predator  Mob/Boar.obj  Anim/Boar.anim  4  5   # 멧돼지
+3  Rat  predator  Mob/Rat.obj  Anim/Rat.anim  6  7   # 역병 쥐
+4  Deer  herbivore  Mob/Deer.obj  Anim/Deer.anim  8  9   # 사슴
+5  Sheep  herbivore  Mob/Sheep.obj  Anim/Sheep.anim  9  10   # 양
+6  Hen  herbivore  Mob/Hen.obj  Anim/Hen.anim  12  13   # 닭
 
 [palette.skin]    # 인덱스 키 r g b
 0  Fair  0.920 0.740 0.580
@@ -120,6 +134,24 @@ HandL  0.250 0.460 0.005
 25  Wine  0.400 0.140 0.160
 26  SlateBlue  0.240 0.280 0.360
 
+[palette.fur]    # 인덱스 키 r g b
+0  WolfGrey  0.300 0.300 0.320
+1  WolfPale  0.550 0.530 0.500
+2  BearBrown  0.300 0.200 0.120
+3  BearMuzzle  0.480 0.360 0.240
+4  BoarBrown  0.240 0.170 0.120
+5  BoarBristle  0.120 0.090 0.070
+6  RatGrey  0.320 0.290 0.260
+7  RatBelly  0.500 0.460 0.400
+8  DeerTan  0.520 0.360 0.220
+9  DeerWhite  0.820 0.780 0.700
+10  SheepFace  0.120 0.110 0.100
+11  HenWhite  0.860 0.840 0.780
+12  HenBrown  0.520 0.300 0.160
+13  HenWing  0.360 0.200 0.100
+14  Shade  0.045 0.045 0.060
+15  ShadeSub  0.075 0.075 0.095
+
 [palette.roof]    # 인덱스 키 r g b
 0  Tile  0.360 0.200 0.150
 1  Slate  0.240 0.250 0.290
@@ -131,6 +163,8 @@ Hair        hair   hairColor
 Cloth_Main  cloth  clothMain
 Cloth_Sub   cloth  clothSub
 Roof        roof   House::style
+Fur         fur    [mob] 털(Fur)
+FurSub      fur    [mob] 털(FurSub)
 
 # ── 환경 ──
 # 원점은 차지하는 칸들의 가운데, 땅 높이(y = 0). 집은 앞면(문 쪽)이 +Z(화면 아래쪽)를 본다.
@@ -230,18 +264,36 @@ Chr_Torso_M_Robe  Character/Chr_Torso_M_Robe.obj  248
 Chr_Torso_F_Robe  Character/Chr_Torso_F_Robe.obj  248
 Chr_Torso_M_Apron  Character/Chr_Torso_M_Apron.obj  208
 Chr_Torso_F_Apron  Character/Chr_Torso_F_Apron.obj  240
-Chr_Arm_Cloth_R  Character/Chr_Arm_Cloth_R.obj  88
-Chr_Arm_Cloth_L  Character/Chr_Arm_Cloth_L.obj  88
-Chr_Arm_Armor_R  Character/Chr_Arm_Armor_R.obj  88
-Chr_Arm_Armor_L  Character/Chr_Arm_Armor_L.obj  88
-Chr_Arm_Leather_R  Character/Chr_Arm_Leather_R.obj  88
-Chr_Arm_Leather_L  Character/Chr_Arm_Leather_L.obj  88
-Chr_Leg_Pants_R  Character/Chr_Leg_Pants_R.obj  52
-Chr_Leg_Pants_L  Character/Chr_Leg_Pants_L.obj  52
-Chr_Leg_Armor_R  Character/Chr_Leg_Armor_R.obj  56
-Chr_Leg_Armor_L  Character/Chr_Leg_Armor_L.obj  56
-Chr_Leg_Robe_R  Character/Chr_Leg_Robe_R.obj  32
-Chr_Leg_Robe_L  Character/Chr_Leg_Robe_L.obj  32
+Chr_Arm_Cloth_Upper_R  Character/Chr_Arm_Cloth_Upper_R.obj  68
+Chr_Arm_Cloth_Upper_L  Character/Chr_Arm_Cloth_Upper_L.obj  68
+Chr_Arm_Cloth_Lower_R  Character/Chr_Arm_Cloth_Lower_R.obj  64
+Chr_Arm_Cloth_Lower_L  Character/Chr_Arm_Cloth_Lower_L.obj  64
+Chr_Arm_Armor_Upper_R  Character/Chr_Arm_Armor_Upper_R.obj  68
+Chr_Arm_Armor_Upper_L  Character/Chr_Arm_Armor_Upper_L.obj  68
+Chr_Arm_Armor_Lower_R  Character/Chr_Arm_Armor_Lower_R.obj  64
+Chr_Arm_Armor_Lower_L  Character/Chr_Arm_Armor_Lower_L.obj  64
+Chr_Arm_Leather_Upper_R  Character/Chr_Arm_Leather_Upper_R.obj  68
+Chr_Arm_Leather_Upper_L  Character/Chr_Arm_Leather_Upper_L.obj  68
+Chr_Arm_Leather_Lower_R  Character/Chr_Arm_Leather_Lower_R.obj  64
+Chr_Arm_Leather_Lower_L  Character/Chr_Arm_Leather_Lower_L.obj  64
+Chr_Leg_Pants_Upper_R  Character/Chr_Leg_Pants_Upper_R.obj  44
+Chr_Leg_Pants_Upper_L  Character/Chr_Leg_Pants_Upper_L.obj  44
+Chr_Leg_Pants_Lower_R  Character/Chr_Leg_Pants_Lower_R.obj  40
+Chr_Leg_Pants_Lower_L  Character/Chr_Leg_Pants_Lower_L.obj  40
+Chr_Leg_Pants_Foot_R  Character/Chr_Leg_Pants_Foot_R.obj  12
+Chr_Leg_Pants_Foot_L  Character/Chr_Leg_Pants_Foot_L.obj  12
+Chr_Leg_Armor_Upper_R  Character/Chr_Leg_Armor_Upper_R.obj  44
+Chr_Leg_Armor_Upper_L  Character/Chr_Leg_Armor_Upper_L.obj  44
+Chr_Leg_Armor_Lower_R  Character/Chr_Leg_Armor_Lower_R.obj  44
+Chr_Leg_Armor_Lower_L  Character/Chr_Leg_Armor_Lower_L.obj  44
+Chr_Leg_Armor_Foot_R  Character/Chr_Leg_Armor_Foot_R.obj  12
+Chr_Leg_Armor_Foot_L  Character/Chr_Leg_Armor_Foot_L.obj  12
+Chr_Leg_Robe_Upper_R  Character/Chr_Leg_Robe_Upper_R.obj  20
+Chr_Leg_Robe_Upper_L  Character/Chr_Leg_Robe_Upper_L.obj  20
+Chr_Leg_Robe_Lower_R  Character/Chr_Leg_Robe_Lower_R.obj  20
+Chr_Leg_Robe_Lower_L  Character/Chr_Leg_Robe_Lower_L.obj  20
+Chr_Leg_Robe_Foot_R  Character/Chr_Leg_Robe_Foot_R.obj  12
+Chr_Leg_Robe_Foot_L  Character/Chr_Leg_Robe_Foot_L.obj  12
 Chr_Back_Cloak  Character/Chr_Back_Cloak.obj  116
 Chr_Back_Quiver  Character/Chr_Back_Quiver.obj  112
 Chr_Back_Pack  Character/Chr_Back_Pack.obj  88
@@ -329,3 +381,119 @@ Itm_Gold  Item/Itm_Gold.obj  144
 Itm_Magnet  Item/Itm_Magnet.obj  160
 Crt_Crow_Perched  Creature/Crt_Crow_Perched.obj  150
 Crt_Crow_Flying  Creature/Crt_Crow_Flying.obj  162
+Mob_Wolf_Hips  Mob/Wolf.obj  60
+Mob_Wolf_Chest  Mob/Wolf.obj  102
+Mob_Wolf_Neck  Mob/Wolf.obj  66
+Mob_Wolf_Head  Mob/Wolf.obj  134
+Mob_Wolf_Tail1  Mob/Wolf.obj  20
+Mob_Wolf_Tail2  Mob/Wolf.obj  30
+Mob_Wolf_FrontUpper_L  Mob/Wolf.obj  62
+Mob_Wolf_FrontLower_L  Mob/Wolf.obj  44
+Mob_Wolf_FrontFoot_L  Mob/Wolf.obj  56
+Mob_Wolf_FrontUpper_R  Mob/Wolf.obj  62
+Mob_Wolf_FrontLower_R  Mob/Wolf.obj  44
+Mob_Wolf_FrontFoot_R  Mob/Wolf.obj  56
+Mob_Wolf_HindUpper_L  Mob/Wolf.obj  62
+Mob_Wolf_HindLower_L  Mob/Wolf.obj  44
+Mob_Wolf_HindFoot_L  Mob/Wolf.obj  56
+Mob_Wolf_HindUpper_R  Mob/Wolf.obj  62
+Mob_Wolf_HindLower_R  Mob/Wolf.obj  44
+Mob_Wolf_HindFoot_R  Mob/Wolf.obj  56
+Mob_Bear_Hips  Mob/Bear.obj  68
+Mob_Bear_Chest  Mob/Bear.obj  68
+Mob_Bear_Neck  Mob/Bear.obj  28
+Mob_Bear_Head  Mob/Bear.obj  152
+Mob_Bear_Tail1  Mob/Bear.obj  24
+Mob_Bear_FrontUpper_L  Mob/Bear.obj  62
+Mob_Bear_FrontLower_L  Mob/Bear.obj  44
+Mob_Bear_FrontFoot_L  Mob/Bear.obj  74
+Mob_Bear_FrontUpper_R  Mob/Bear.obj  62
+Mob_Bear_FrontLower_R  Mob/Bear.obj  44
+Mob_Bear_FrontFoot_R  Mob/Bear.obj  74
+Mob_Bear_HindUpper_L  Mob/Bear.obj  62
+Mob_Bear_HindLower_L  Mob/Bear.obj  44
+Mob_Bear_HindFoot_L  Mob/Bear.obj  74
+Mob_Bear_HindUpper_R  Mob/Bear.obj  62
+Mob_Bear_HindLower_R  Mob/Bear.obj  44
+Mob_Bear_HindFoot_R  Mob/Bear.obj  74
+Mob_Boar_Hips  Mob/Boar.obj  68
+Mob_Boar_Chest  Mob/Boar.obj  68
+Mob_Boar_Neck  Mob/Boar.obj  28
+Mob_Boar_Head  Mob/Boar.obj  120
+Mob_Boar_Tail1  Mob/Boar.obj  32
+Mob_Boar_FrontUpper_L  Mob/Boar.obj  62
+Mob_Boar_FrontLower_L  Mob/Boar.obj  44
+Mob_Boar_FrontFoot_L  Mob/Boar.obj  64
+Mob_Boar_FrontUpper_R  Mob/Boar.obj  62
+Mob_Boar_FrontLower_R  Mob/Boar.obj  44
+Mob_Boar_FrontFoot_R  Mob/Boar.obj  64
+Mob_Boar_HindUpper_L  Mob/Boar.obj  62
+Mob_Boar_HindLower_L  Mob/Boar.obj  44
+Mob_Boar_HindFoot_L  Mob/Boar.obj  64
+Mob_Boar_HindUpper_R  Mob/Boar.obj  62
+Mob_Boar_HindLower_R  Mob/Boar.obj  44
+Mob_Boar_HindFoot_R  Mob/Boar.obj  64
+Mob_Rat_Hips  Mob/Rat.obj  38
+Mob_Rat_Chest  Mob/Rat.obj  38
+Mob_Rat_Neck  Mob/Rat.obj  20
+Mob_Rat_Head  Mob/Rat.obj  166
+Mob_Rat_Tail1  Mob/Rat.obj  16
+Mob_Rat_Tail2  Mob/Rat.obj  16
+Mob_Rat_Tail3  Mob/Rat.obj  12
+Mob_Rat_FrontUpper_L  Mob/Rat.obj  62
+Mob_Rat_FrontLower_L  Mob/Rat.obj  44
+Mob_Rat_FrontFoot_L  Mob/Rat.obj  56
+Mob_Rat_FrontUpper_R  Mob/Rat.obj  62
+Mob_Rat_FrontLower_R  Mob/Rat.obj  44
+Mob_Rat_FrontFoot_R  Mob/Rat.obj  56
+Mob_Rat_HindUpper_L  Mob/Rat.obj  62
+Mob_Rat_HindLower_L  Mob/Rat.obj  44
+Mob_Rat_HindFoot_L  Mob/Rat.obj  56
+Mob_Rat_HindUpper_R  Mob/Rat.obj  62
+Mob_Rat_HindLower_R  Mob/Rat.obj  44
+Mob_Rat_HindFoot_R  Mob/Rat.obj  56
+Mob_Deer_Hips  Mob/Deer.obj  68
+Mob_Deer_Chest  Mob/Deer.obj  44
+Mob_Deer_Neck  Mob/Deer.obj  40
+Mob_Deer_Head  Mob/Deer.obj  274
+Mob_Deer_Tail1  Mob/Deer.obj  16
+Mob_Deer_FrontUpper_L  Mob/Deer.obj  62
+Mob_Deer_FrontLower_L  Mob/Deer.obj  44
+Mob_Deer_FrontFoot_L  Mob/Deer.obj  64
+Mob_Deer_FrontUpper_R  Mob/Deer.obj  62
+Mob_Deer_FrontLower_R  Mob/Deer.obj  44
+Mob_Deer_FrontFoot_R  Mob/Deer.obj  64
+Mob_Deer_HindUpper_L  Mob/Deer.obj  62
+Mob_Deer_HindLower_L  Mob/Deer.obj  44
+Mob_Deer_HindFoot_L  Mob/Deer.obj  64
+Mob_Deer_HindUpper_R  Mob/Deer.obj  62
+Mob_Deer_HindLower_R  Mob/Deer.obj  44
+Mob_Deer_HindFoot_R  Mob/Deer.obj  64
+Mob_Sheep_Hips  Mob/Sheep.obj  160
+Mob_Sheep_Chest  Mob/Sheep.obj  160
+Mob_Sheep_Neck  Mob/Sheep.obj  20
+Mob_Sheep_Head  Mob/Sheep.obj  130
+Mob_Sheep_Tail1  Mob/Sheep.obj  24
+Mob_Sheep_FrontUpper_L  Mob/Sheep.obj  62
+Mob_Sheep_FrontLower_L  Mob/Sheep.obj  44
+Mob_Sheep_FrontFoot_L  Mob/Sheep.obj  64
+Mob_Sheep_FrontUpper_R  Mob/Sheep.obj  62
+Mob_Sheep_FrontLower_R  Mob/Sheep.obj  44
+Mob_Sheep_FrontFoot_R  Mob/Sheep.obj  64
+Mob_Sheep_HindUpper_L  Mob/Sheep.obj  62
+Mob_Sheep_HindLower_L  Mob/Sheep.obj  44
+Mob_Sheep_HindFoot_L  Mob/Sheep.obj  64
+Mob_Sheep_HindUpper_R  Mob/Sheep.obj  62
+Mob_Sheep_HindLower_R  Mob/Sheep.obj  44
+Mob_Sheep_HindFoot_R  Mob/Sheep.obj  64
+Mob_Hen_Body  Mob/Hen.obj  92
+Mob_Hen_Neck  Mob/Hen.obj  20
+Mob_Hen_Head  Mob/Hen.obj  152
+Mob_Hen_Wing_R  Mob/Hen.obj  26
+Mob_Hen_LegUpper_R  Mob/Hen.obj  40
+Mob_Hen_LegLower_R  Mob/Hen.obj  32
+Mob_Hen_Foot_R  Mob/Hen.obj  64
+Mob_Hen_Wing_L  Mob/Hen.obj  26
+Mob_Hen_LegUpper_L  Mob/Hen.obj  40
+Mob_Hen_LegLower_L  Mob/Hen.obj  32
+Mob_Hen_Foot_L  Mob/Hen.obj  64

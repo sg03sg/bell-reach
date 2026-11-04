@@ -10,8 +10,11 @@
 # 만드는 것
 #   SimpleGame/Models/<분류>/<메시 이름>.obj   메시 하나에 파일 하나
 #   SimpleGame/Models/materials.mtl            모든 OBJ가 함께 쓰는 재질
-#   SimpleGame/Models/parts.txt                파트 목록 · 인덱스 · 팔레트 · 관절 (이 스크립트가 쓴다)
-#   art/models.blend                           Blender에서 열어 볼 원본
+#   SimpleGame/Models/parts.txt                파트 목록 · 인덱스 · 팔레트 (이 스크립트가 쓴다)
+#   SimpleGame/Models/Mob/<짐승>.obj            몹 하나에 파일 하나, 뼈마다 o 하나
+#   SimpleGame/Models/Anim/<뼈대>.anim          뼈대 · 파트가 붙는 뼈 · 키프레임 클립 (rig.py)
+#   art/models.blend                           Blender에서 열어 볼 원본 (아마추어 · 액션 포함)
+#   art/glb/<뼈대>.glb                          리그와 애니메이션을 담은 glTF (다른 도구에서 열어 보기용)
 #   art/previews/*.jpg                         미리보기
 #
 # 읽는 것
@@ -33,6 +36,9 @@ import bpy
 from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import mobs    # noqa: E402
+import rig     # noqa: E402
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 OUT_MODELS = os.path.join(ROOT, "SimpleGame", "Models")
 OUT_ART = os.path.join(ROOT, "art")
@@ -100,6 +106,18 @@ MATERIALS = {
 	"Rust":        ((0.36, 0.20, 0.12), 0.0, None),
 	"Crow":        ((0.02, 0.02, 0.03), 0.0, None),
 	"Beak":        ((0.12, 0.11, 0.11), 0.0, None),
+	# 짐승
+	"Fur":         ((0.30, 0.30, 0.32), 0.0, "fur"),
+	"FurSub":      ((0.55, 0.53, 0.50), 0.0, "fur"),
+	"Wool":        ((0.80, 0.77, 0.70), 0.0, None),
+	"Hoof":        ((0.12, 0.10, 0.09), 0.0, None),
+	"Horn":        ((0.78, 0.72, 0.60), 0.0, None),
+	"Antler":      ((0.52, 0.42, 0.30), 0.0, None),
+	"Nose":        ((0.10, 0.08, 0.08), 0.0, None),
+	"Flesh":       ((0.72, 0.52, 0.50), 0.0, None),
+	"Claw":        ((0.18, 0.16, 0.14), 0.0, None),
+	"Comb":        ((0.72, 0.14, 0.12), 0.0, None),
+	"BeakYellow":  ((0.86, 0.64, 0.24), 0.0, None),
 }
 
 
@@ -154,6 +172,25 @@ PALETTES = {
 		("Moss",       (0.26, 0.30, 0.20)),   # 24
 		("Wine",       (0.40, 0.14, 0.16)),   # 25
 		("SlateBlue",  (0.24, 0.28, 0.36)),   # 26
+	],
+	# 짐승 털. 몹마다 Fur / FurSub 두 칸을 고른다([mob]의 기본값). 어둠에 물든 짐승은 14 / 15
+	"fur": [
+		("WolfGrey",   (0.30, 0.30, 0.32)),   # 0
+		("WolfPale",   (0.55, 0.53, 0.50)),   # 1
+		("BearBrown",  (0.30, 0.20, 0.12)),   # 2
+		("BearMuzzle", (0.48, 0.36, 0.24)),   # 3
+		("BoarBrown",  (0.24, 0.17, 0.12)),   # 4
+		("BoarBristle", (0.12, 0.09, 0.07)),  # 5
+		("RatGrey",    (0.32, 0.29, 0.26)),   # 6
+		("RatBelly",   (0.50, 0.46, 0.40)),   # 7
+		("DeerTan",    (0.52, 0.36, 0.22)),   # 8
+		("DeerWhite",  (0.82, 0.78, 0.70)),   # 9
+		("SheepFace",  (0.12, 0.11, 0.10)),   # 10
+		("HenWhite",   (0.86, 0.84, 0.78)),   # 11
+		("HenBrown",   (0.52, 0.30, 0.16)),   # 12
+		("HenWing",    (0.36, 0.20, 0.10)),   # 13
+		("Shade",      (0.045, 0.045, 0.060)),  # 14 어둠에 물든 털
+		("ShadeSub",   (0.075, 0.075, 0.095)),  # 15
 	],
 	# 집 지붕. 인덱스가 곧 World::House::style 이다 (Art.cpp DrawHouse와 같은 순서)
 	"roof": [
@@ -284,7 +321,8 @@ class Mesh:
 			T = M @ T
 		if spec is None:
 			spec = [(0.0, r0, r0 * flat), (1.0, r1, r1 * flat)]
-		self.tube([(t * L, rx, ry) for (t, rx, ry) in spec], mat, n, T)
+		# spec 칸: (t, rx, ry[, ox, oy]) — ox/oy는 막대의 국소 X/Y로 단면을 비키는 양
+		self.tube([(s[0] * L, s[1], s[2]) + tuple(s[3:]) for s in spec], mat, n, T)
 
 	def slab(self, quad, thick, mat, M=None):
 		"""네 점 판에 두께를 준다."""
@@ -334,22 +372,34 @@ class Mesh:
 # ═══ 캐릭터 — 3등신 ═════════════════════════════════════════════════════
 #
 # 키 1.2 (타일 1.2칸), 머리 0.42 = 키의 1/3. 모든 파트는 같은 "캐릭터 공간"에 놓여 있어서
-# 그대로 겹쳐 그리면 사람 하나가 된다. 애니메이션은 아래 관절을 축으로 파트를 돌린다.
+# 그대로 겹쳐 그리면 사람 하나가 된다. 파트 하나는 뼈 하나에 통째로 붙는다(가중치 없음).
 #
-PIVOTS = {
-	# 이름        Blender 좌표           붙는 파트
-	"Head":      ((0.0, 0.0, 0.78),     "head hair beard headwear"),
-	"ArmR":      ((-0.20, 0.0, 0.755),  "armR propR"),
-	"ArmL":      ((0.20, 0.0, 0.755),   "armL propL"),
-	"LegR":      ((-0.085, 0.0, 0.42),  "legR"),
-	"LegL":      ((0.085, 0.0, 0.42),   "legL"),
-}
+# 뼈대 — (이름, 부모, 관절 위치). 오른쪽(-X)만 적고 왼쪽은 거울로 만든다.
+SHOULDER = (-0.20, 0.0, 0.755)
+ELBOW = (-0.222, 0.0, 0.635)
+WRIST = (-0.25, -0.005, 0.46)    # 손 뼈 — 손에 드는 것의 원점이 여기 붙는다
+HIP = (-0.085, 0.0, 0.42)
+KNEE = (-0.088, 0.0, 0.255)
+ANKLE = (-0.09, 0.0, 0.10)
 
-# 손에 드는 물건은 원점이 손잡이다. 이 자리에 옮겨 붙인다(오른손 · 왼손 어느 쪽이든).
-SOCKETS = {
-	"HandR": (-0.25, -0.005, 0.46),
-	"HandL": (0.25, -0.005, 0.46),
-}
+
+def human_bones():
+	bones = [("Root", None, (0.0, 0.0, 0.0)),
+	         ("Hips", "Root", (0.0, 0.0, 0.42)),
+	         ("Spine", "Hips", (0.0, 0.0, 0.46)),
+	         ("Head", "Spine", (0.0, 0.0, 0.78))]
+	for side, sx in (("R", 1.0), ("L", -1.0)):
+		mx = lambda p: (p[0] * sx, p[1], p[2])
+		bones += [("UpperArm." + side, "Spine", mx(SHOULDER)),
+		          ("LowerArm." + side, "UpperArm." + side, mx(ELBOW)),
+		          ("Hand." + side, "LowerArm." + side, mx(WRIST)),
+		          ("UpperLeg." + side, "Hips", mx(HIP)),
+		          ("LowerLeg." + side, "UpperLeg." + side, mx(KNEE)),
+		          ("Foot." + side, "LowerLeg." + side, mx(ANKLE))]
+	return bones
+
+
+SOCKETS = {"HandR": WRIST, "HandL": (-WRIST[0], WRIST[1], WRIST[2])}
 
 HEAD_C = (0.0, 0.0, 0.99)
 HAIR_C = (0.0, 0.008, 1.0)
@@ -633,48 +683,89 @@ def torso_apron(m, g):
 
 
 # ── 팔 (오른팔을 빚고 왼팔은 거울로) ──
+#
+# 팔은 위팔(어깨~팔꿈치)과 아래팔(팔꿈치~손) 두 토막, 다리는 넓적다리 · 정강이 · 발 세 토막.
+# 토막마다 뼈가 하나라서 팔꿈치와 무릎이 굽고, 디딘 발은 땅에 평평하게 붙어 있을 수 있다.
+# 관절에는 구를 하나씩 넣어 굽혀도 틈이 보이지 않게 한다.
 
-def arm_cloth(m):
-	m.sphere((-0.20, 0.0, 0.755), (0.066, 0.066, 0.06), "Cloth_Main", 6, 3)
-	m.rod((-0.20, 0.0, 0.76), (-0.245, 0.0, 0.52), 0.066, 0.054, "Cloth_Main", 6)
+def arm_cloth_upper(m):
+	m.sphere(SHOULDER, (0.066, 0.066, 0.06), "Cloth_Main", 6, 3)
+	m.rod((-0.20, 0.0, 0.76), ELBOW, 0.066, 0.06, "Cloth_Main", 6)
+	m.sphere(ELBOW, (0.058, 0.058, 0.058), "Cloth_Main", 6, 3)
+
+
+def arm_cloth_lower(m):
+	m.rod((-0.2215, 0.0, 0.645), (-0.245, 0.0, 0.52), 0.058, 0.054, "Cloth_Main", 6)
 	m.rod((-0.243, 0.0, 0.55), (-0.248, 0.0, 0.505), 0.06, 0.06, "Cloth_Sub", 6)
-	m.sphere((-0.25, -0.005, 0.46), (0.055, 0.055, 0.06), "Skin", 6, 3)
+	m.sphere(WRIST, (0.055, 0.055, 0.06), "Skin", 6, 3)
 
 
-def arm_armor(m):
-	m.rod((-0.20, 0.0, 0.76), (-0.245, 0.0, 0.52), 0.07, 0.058, "Metal", 6)
-	m.sphere((-0.226, 0.01, 0.63), (0.062, 0.062, 0.05), "Metal", 6, 3)
+def arm_armor_upper(m):
+	m.sphere(SHOULDER, (0.07, 0.07, 0.064), "Metal", 6, 3)
+	m.rod((-0.20, 0.0, 0.76), ELBOW, 0.07, 0.064, "Metal", 6)
+	m.sphere((-0.224, 0.012, 0.635), (0.064, 0.064, 0.056), "Metal", 6, 3)
+
+
+def arm_armor_lower(m):
+	m.rod((-0.2215, 0.0, 0.645), (-0.245, 0.0, 0.53), 0.062, 0.058, "Metal", 6)
 	m.rod((-0.245, 0.0, 0.53), (-0.25, 0.0, 0.49), 0.068, 0.062, "Leather", 6)
 	m.sphere((-0.25, -0.005, 0.455), (0.062, 0.06, 0.062), "Metal", 6, 3)
 
 
-def arm_leather(m):
-	m.sphere((-0.20, 0.0, 0.755), (0.066, 0.066, 0.06), "Cloth_Main", 6, 3)
-	m.rod((-0.20, 0.0, 0.76), (-0.245, 0.0, 0.52), 0.066, 0.054, "Cloth_Main", 6)
-	m.rod((-0.236, 0.0, 0.60), (-0.248, 0.0, 0.50), 0.063, 0.06, "Leather", 6)
-	m.sphere((-0.25, -0.005, 0.46), (0.055, 0.055, 0.06), "Skin", 6, 3)
+def arm_leather_lower(m):
+	m.rod((-0.2215, 0.0, 0.645), (-0.245, 0.0, 0.52), 0.058, 0.054, "Cloth_Main", 6)
+	m.rod((-0.234, 0.0, 0.60), (-0.248, 0.0, 0.50), 0.063, 0.06, "Leather", 6)
+	m.sphere(WRIST, (0.055, 0.055, 0.06), "Skin", 6, 3)
 
 
 # ── 다리 (오른다리를 빚고 왼다리는 거울로) ──
+#
+# 발(장화)의 뒤꿈치는 발목보다 0.06 뒤, 발끝은 0.12 앞이다. 걸을 때 뒤꿈치로 딛고 발끝으로 찬다.
+HEEL_Y = 0.06
+TOE_Y = -0.12
+
 
 def boot(m, mat, h=0.13):
 	m.box((-0.09, -0.03, h / 2), (0.115, 0.18, h), mat, taper=(0.95, 0.75))
 
 
-def leg_pants(m):
-	m.rod((-0.085, 0.0, 0.43), (-0.09, 0.0, 0.11), 0.08, 0.068, "Cloth_Sub", 6)
+def leg_pants_upper(m):
+	m.rod((-0.085, 0.0, 0.43), KNEE, 0.08, 0.074, "Cloth_Sub", 6)
+	m.sphere(KNEE, (0.073, 0.073, 0.07), "Cloth_Sub", 6, 3)
+
+
+def leg_pants_lower(m):
+	m.rod((-0.088, 0.0, 0.265), (-0.09, 0.0, 0.11), 0.072, 0.068, "Cloth_Sub", 6)
+	m.tube([(0.10, 0.074, 0.074, -0.09, 0.0), (0.17, 0.078, 0.078, -0.09, 0.0)], "Leather", 6)
+
+
+def leg_pants_foot(m):
 	boot(m, "Leather")
-	m.tube([(0.10, 0.074, 0.074, -0.09, 0.0), (0.16, 0.077, 0.077, -0.09, 0.0)], "Leather", 6)
 
 
-def leg_armor(m):
-	m.rod((-0.085, 0.0, 0.43), (-0.09, 0.0, 0.11), 0.082, 0.072, "Metal", 6)
-	m.sphere((-0.088, -0.03, 0.26), (0.06, 0.05, 0.05), "Metal", 6, 3)
+def leg_armor_upper(m):
+	m.rod((-0.085, 0.0, 0.43), KNEE, 0.082, 0.076, "Metal", 6)
+	m.sphere(KNEE, (0.075, 0.075, 0.07), "Metal", 6, 3)
+
+
+def leg_armor_lower(m):
+	m.rod((-0.088, 0.0, 0.265), (-0.09, 0.0, 0.11), 0.074, 0.07, "Metal", 6)
+	m.sphere((-0.088, -0.032, 0.255), (0.062, 0.05, 0.055), "Metal", 6, 3)
+
+
+def leg_armor_foot(m):
 	boot(m, "Metal", 0.12)
 
 
-def leg_robe(m):
-	m.rod((-0.085, 0.0, 0.40), (-0.09, 0.0, 0.08), 0.06, 0.055, "Cloth_Sub", 6)
+def leg_robe_upper(m):
+	m.rod((-0.085, 0.0, 0.40), KNEE, 0.06, 0.058, "Cloth_Sub", 6)
+
+
+def leg_robe_lower(m):
+	m.rod(KNEE, (-0.09, 0.0, 0.085), 0.058, 0.055, "Cloth_Sub", 6)
+
+
+def leg_robe_foot(m):
 	m.box((-0.09, -0.06, 0.04), (0.10, 0.17, 0.08), "Leather", taper=(0.9, 0.8))
 
 
@@ -1530,12 +1621,12 @@ HEADWEAR = [
 ]
 
 OUTFITS = [
-	# key       몸통 빚기      팔 빚기       다리 빚기    팔 이름     다리 이름
-	("Pants",   torso_tunic,  arm_cloth,    leg_pants,  "Cloth",    "Pants"),
-	("Armor",   torso_armor,  arm_armor,    leg_armor,  "Armor",    "Armor"),
-	("Archer",  torso_archer, arm_leather,  leg_pants,  "Leather",  "Pants"),
-	("Robe",    torso_robe,   arm_cloth,    leg_robe,   "Cloth",    "Robe"),
-	("Apron",   torso_apron,  arm_cloth,    leg_pants,  "Cloth",    "Pants"),
+	# key       몸통 빚기      팔 갈래     다리 갈래
+	("Pants",   torso_tunic,  "Cloth",    "Pants"),
+	("Armor",   torso_armor,  "Armor",    "Armor"),
+	("Archer",  torso_archer, "Leather",  "Pants"),
+	("Robe",    torso_robe,   "Cloth",    "Robe"),
+	("Apron",   torso_apron,  "Cloth",    "Pants"),
 ]
 
 BACKS = [
@@ -1560,8 +1651,19 @@ PROPS = [
 	("Letter",  prop_letter),
 ]
 
-ARM_KINDS = {"Cloth": arm_cloth, "Armor": arm_armor, "Leather": arm_leather}
-LEG_KINDS = {"Pants": leg_pants, "Armor": leg_armor, "Robe": leg_robe}
+# 팔 · 다리 갈래마다 토막 빚기. 메시 이름은 Chr_Arm_<갈래>_<토막>_<R|L>, Chr_Leg_<갈래>_<토막>_<R|L>
+ARM_KINDS = {
+	"Cloth":   {"Upper": arm_cloth_upper, "Lower": arm_cloth_lower},
+	"Armor":   {"Upper": arm_armor_upper, "Lower": arm_armor_lower},
+	"Leather": {"Upper": arm_cloth_upper, "Lower": arm_leather_lower},
+}
+LEG_KINDS = {
+	"Pants": {"Upper": leg_pants_upper, "Lower": leg_pants_lower, "Foot": leg_pants_foot},
+	"Armor": {"Upper": leg_armor_upper, "Lower": leg_armor_lower, "Foot": leg_armor_foot},
+	"Robe":  {"Upper": leg_robe_upper, "Lower": leg_robe_lower, "Foot": leg_robe_foot},
+}
+ARM_BONES = {"Upper": "UpperArm", "Lower": "LowerArm"}
+LEG_BONES = {"Upper": "UpperLeg", "Lower": "LowerLeg", "Foot": "Foot"}
 
 TREE_KINDS = [
 	# World::Tree::kind 순서
@@ -1621,15 +1723,17 @@ def collect_builders():
 		add("Chr_Beard_" + key, "Character", fn)
 	for key, _, _, fn in HEADWEAR:
 		add("Chr_Hat_" + key, "Character", fn)
-	for key, torso, _, _, _, _ in OUTFITS:
+	for key, torso, _, _ in OUTFITS:
 		for g, _ in GENDERS:
 			add("Chr_Torso_%s_%s" % (g, key), "Character", lambda m, g=g, torso=torso: torso(m, g))
-	for kind, fn in ARM_KINDS.items():
-		add("Chr_Arm_%s_R" % kind, "Character", fn)
-		add("Chr_Arm_%s_L" % kind, "Character", mirrored(fn))
-	for kind, fn in LEG_KINDS.items():
-		add("Chr_Leg_%s_R" % kind, "Character", fn)
-		add("Chr_Leg_%s_L" % kind, "Character", mirrored(fn))
+	for kind, pieces in ARM_KINDS.items():
+		for piece, fn in pieces.items():
+			add("Chr_Arm_%s_%s_R" % (kind, piece), "Character", fn)
+			add("Chr_Arm_%s_%s_L" % (kind, piece), "Character", mirrored(fn))
+	for kind, pieces in LEG_KINDS.items():
+		for piece, fn in pieces.items():
+			add("Chr_Leg_%s_%s_R" % (kind, piece), "Character", fn)
+			add("Chr_Leg_%s_%s_L" % (kind, piece), "Character", mirrored(fn))
 	for key, fn in BACKS:
 		add("Chr_Back_" + key, "Character", fn)
 	for key, fn in PROPS:
@@ -1755,50 +1859,51 @@ def to_blender(m, mats):
 	return ob
 
 
-def write_obj(ob, path):
-	me = ob.data
-	verts = [v.co.copy() for v in me.vertices]
-	groups = {}
-	order = []
-	tris = 0
-	for poly in me.polygons:
-		mat = me.materials[poly.material_index].name
-		if mat not in groups:
-			groups[mat] = []
-			order.append(mat)
-		vs = list(poly.vertices)
-		for i in range(1, len(vs) - 1):
-			tri = (vs[0], vs[i], vs[i + 1])
-			a, b, c = (verts[k] for k in tri)
-			n = (b - a).cross(c - a)
-			if n.length < 1e-9:
-				continue
-			groups[mat].append((tri, n.normalized()))
-			tris += 1
-	lines = ["# 종소리가 닿는 곳까지 — %s" % ob.name,
-	         "# tools/models/build_models.py가 만들었다. 손으로 고치지 말 것.",
-	         "# Y 위, 앞 +Z, 1 = 타일 한 칸. 삼각형 %d개" % tris,
-	         "mtllib ../materials.mtl",
-	         "o %s" % ob.name]
-	for v in verts:
-		lines.append("v %.4f %.4f %.4f" % (v.x, v.z, -v.y))
-	normals, nidx = [], {}
-	body = []
-	for mat in order:
-		body.append("usemtl %s" % mat)
-		for tri, n in groups[mat]:
-			key = (round(n.x, 4), round(n.z, 4), round(-n.y, 4))
-			if key not in nidx:
-				nidx[key] = len(normals) + 1
-				normals.append(key)
-			k = nidx[key]
-			body.append("f %d//%d %d//%d %d//%d" % (tri[0] + 1, k, tri[1] + 1, k, tri[2] + 1, k))
-	for nrm in normals:
-		lines.append("vn %.4f %.4f %.4f" % nrm)
-	lines.append("s off")
-	lines.extend(body)
+def write_obj(obs, path, title=None):
+	"""메시들을 OBJ 하나로. 메시마다 'o 이름'이 하나씩 — 정점 번호는 파일 전체에서 이어진다."""
+	if not isinstance(obs, (list, tuple)):
+		obs = [obs]
+	head, body, normals, nidx = [], [], [], {}
+	base, tris = 0, 0
+	for ob in obs:
+		me = ob.data
+		verts = [v.co.copy() for v in me.vertices]
+		groups, order = {}, []
+		for poly in me.polygons:
+			mat = me.materials[poly.material_index].name
+			if mat not in groups:
+				groups[mat] = []
+				order.append(mat)
+			vs = list(poly.vertices)
+			for i in range(1, len(vs) - 1):
+				tri = (vs[0], vs[i], vs[i + 1])
+				a, b, c = (verts[k] for k in tri)
+				n = (b - a).cross(c - a)
+				if n.length < 1e-9:
+					continue
+				groups[mat].append((tri, n.normalized()))
+				tris += 1
+		body.append("o %s" % ob.name)
+		for v in verts:
+			body.append("v %.4f %.4f %.4f" % (v.x, v.z, -v.y))
+		for mat in order:
+			body.append("usemtl %s" % mat)
+			for tri, n in groups[mat]:
+				key = (round(n.x, 4), round(n.z, 4), round(-n.y, 4))
+				if key not in nidx:
+					nidx[key] = len(normals) + 1
+					normals.append(key)
+				k = nidx[key]
+				body.append("f %d//%d %d//%d %d//%d" % (tri[0] + 1 + base, k, tri[1] + 1 + base, k, tri[2] + 1 + base, k))
+		base += len(verts)
+	head = ["# 종소리가 닿는 곳까지 — %s" % (title or obs[0].name),
+	        "# tools/models/build_models.py가 만들었다. 손으로 고치지 말 것.",
+	        "# Y 위, 앞 +Z, 1 = 타일 한 칸. 메시 %d개, 삼각형 %d개" % (len(obs), tris),
+	        "mtllib ../materials.mtl"]
+	head += ["vn %.4f %.4f %.4f" % nrm for nrm in normals]
+	head.append("s off")
 	with open(path, "w", encoding="utf-8") as f:
-		f.write("\n".join(lines) + "\n")
+		f.write("\n".join(head + body) + "\n")
 	return tris
 
 
@@ -1823,7 +1928,7 @@ def obj_coords(p):
 	return (p[0] + 0.0, p[2] + 0.0, -p[1] + 0.0)   # + 0.0으로 -0.0을 지운다
 
 
-def write_parts(path, stats):
+def write_parts(path, stats, mob_rigs):
 	L = []
 	w = L.append
 	w("# 종소리가 닿는 곳까지 — 파트 목록")
@@ -1834,7 +1939,8 @@ def write_parts(path, stats):
 	w("#")
 	w("# 좌표는 OBJ와 같다: Y 위, 캐릭터는 +Z를 본다, 캐릭터의 오른손은 -X, 1 = 타일 한 칸(32px).")
 	w("# 캐릭터 파트는 모두 같은 캐릭터 공간에 놓여 있다 — 원점(발밑)에 그대로 겹쳐 그리면 사람 하나가 된다.")
-	w("# 손에 드는 것(prop)만 원점이 손잡이라서 [socket] 자리로 옮겨 붙인다.")
+	w("# 손에 드는 것(prop)만 원점이 손잡이라서 손 뼈(Hand.R / Hand.L) 자리로 옮겨 붙인다.")
+	w("# 어느 파트가 어느 뼈에 붙는지, 뼈대와 애니메이션은 Anim/<뼈대>.anim 에 있다.")
 	w("")
 	w("[gender]          # 인덱스 키 머리메시")
 	for i, (g, name) in enumerate(GENDERS):
@@ -1852,10 +1958,11 @@ def write_parts(path, stats):
 	for i, (key, hides_hair, hides_beard, _) in enumerate(HEADWEAR):
 		w("%d  %s  Chr_Hat_%s  %d  %d" % (i, key, key, hides_hair, hides_beard))
 	w("")
-	w("[outfit]          # 인덱스 키 몸통(남) 몸통(여) 오른팔 왼팔 오른다리 왼다리")
-	for i, (key, _, _, _, arm, leg) in enumerate(OUTFITS):
-		w("%d  %s  Chr_Torso_M_%s  Chr_Torso_F_%s  Chr_Arm_%s_R  Chr_Arm_%s_L  Chr_Leg_%s_R  Chr_Leg_%s_L"
-		  % (i, key, key, key, arm, arm, leg, leg))
+	w("[outfit]          # 인덱스 키 몸통(남) 몸통(여) 팔갈래 다리갈래")
+	w("# 팔 메시 = Chr_Arm_<팔갈래>_<Upper|Lower>_<R|L>        → 뼈 UpperArm.* / LowerArm.*")
+	w("# 다리 메시 = Chr_Leg_<다리갈래>_<Upper|Lower|Foot>_<R|L> → 뼈 UpperLeg.* / LowerLeg.* / Foot.*")
+	for i, (key, _, arm, leg) in enumerate(OUTFITS):
+		w("%d  %s  Chr_Torso_M_%s  Chr_Torso_F_%s  %s  %s" % (i, key, key, key, arm, leg))
 	w("")
 	w("[back]            # 인덱스 키 메시")
 	for i, (key, _) in enumerate(BACKS):
@@ -1865,13 +1972,17 @@ def write_parts(path, stats):
 	for i, (key, _) in enumerate(PROPS):
 		w("%d  %s  Chr_Prop_%s" % (i, key, key))
 	w("")
-	w("[pivot]           # 관절 x y z  붙어 도는 파트 — 걷기 · 휘두르기는 이 점을 축으로 파트를 돌린다")
-	for name, (p, parts) in PIVOTS.items():
-		w("%s  %.3f %.3f %.3f  %s" % ((name,) + obj_coords(p) + (parts,)))
+	w("[rig]             # 이름 뼈대파일   — 뼈 · 파트가 붙는 뼈 · 키프레임 클립")
+	w("Human  Anim/Human.anim")
+	for c, _ in mob_rigs:
+		w("%s  Anim/%s.anim" % (c["key"], c["key"]))
 	w("")
-	w("[socket]          # 이름 x y z  손에 드는 것의 원점을 여기로 옮긴다")
-	for name, p in SOCKETS.items():
-		w("%s  %.3f %.3f %.3f" % ((name,) + obj_coords(p)))
+	w("[clip]            # 모든 뼈대가 같은 이름의 클립 일곱 개를 가진다")
+	w("Idle Walk Run Jump TurnL90 TurnR90 Turn180")
+	w("")
+	w("[mob]             # 인덱스 키 종류 메시파일 뼈대파일 털(Fur) 털(FurSub)  — 털은 [palette.fur]")
+	for i, (c, _) in enumerate(mob_rigs):
+		w("%d  %s  %s  Mob/%s.obj  Anim/%s.anim  %d  %d   # %s" % (i, c["key"], c["kind"], c["key"], c["key"], c["fur"][0], c["fur"][1], c["title"]))
 	w("")
 	for pal, rows in PALETTES.items():
 		w("[palette.%s]    # 인덱스 키 r g b" % pal)
@@ -1884,6 +1995,8 @@ def write_parts(path, stats):
 	w("Cloth_Main  cloth  clothMain")
 	w("Cloth_Sub   cloth  clothSub")
 	w("Roof        roof   House::style")
+	w("Fur         fur    [mob] 털(Fur)")
+	w("FurSub      fur    [mob] 털(FurSub)")
 	w("")
 	w("# ── 환경 ──")
 	w("# 원점은 차지하는 칸들의 가운데, 땅 높이(y = 0). 집은 앞면(문 쪽)이 +Z(화면 아래쪽)를 본다.")
@@ -1931,8 +2044,8 @@ def write_parts(path, stats):
 		w("%d  %s  %s" % (i, key, mesh))
 	w("")
 	w("[mesh]            # 메시 파일 삼각형수 — 모든 메시")
-	for name, folder, tris in stats:
-		w("%s  %s/%s.obj  %d" % (name, folder, name, tris))
+	for name, file, tris in stats:
+		w("%s  %s  %d" % (name, file, tris))
 	with open(path, "w", encoding="utf-8") as f:
 		f.write("\n".join(L) + "\n")
 
@@ -1973,26 +2086,48 @@ def read_looks():
 
 
 def look_parts(look):
-	"""NPC 한 명이 쓰는 (메시 이름, 붙는 자리) 목록. 게임 쪽 조립 규칙과 같아야 한다."""
+	"""NPC 한 명이 쓰는 (메시 이름, 붙는 뼈, 손에 드는 것인가) 목록. 게임 쪽 조립 규칙과 같아야 한다."""
 	g, gname = GENDERS[look["gender"]]
-	parts = [(gname, None)]
+	parts = [(gname, "Head", False)]
 	hat = HEADWEAR[look["headwear"]] if look["headwear"] >= 0 else None
 	if look["hair"] >= 0 and not (hat and hat[1]):
-		parts.append(("Chr_Hair_" + HAIRS[look["hair"]][0] + ("_Hat" if hat else ""), None))
+		parts.append(("Chr_Hair_" + HAIRS[look["hair"]][0] + ("_Hat" if hat else ""), "Head", False))
 	if look["beard"] >= 0 and not (hat and hat[2]):
-		parts.append(("Chr_Beard_" + BEARDS[look["beard"]][0], None))
+		parts.append(("Chr_Beard_" + BEARDS[look["beard"]][0], "Head", False))
 	if hat:
-		parts.append(("Chr_Hat_" + hat[0], None))
-	key, _, _, _, arm, leg = OUTFITS[look["outfit"]]
-	parts += [("Chr_Torso_%s_%s" % (g, key), None), ("Chr_Arm_%s_R" % arm, None), ("Chr_Arm_%s_L" % arm, None),
-	          ("Chr_Leg_%s_R" % leg, None), ("Chr_Leg_%s_L" % leg, None)]
+		parts.append(("Chr_Hat_" + hat[0], "Head", False))
+	key, _, arm, leg = OUTFITS[look["outfit"]]
+	parts.append(("Chr_Torso_%s_%s" % (g, key), "Spine", False))
+	for side in ("R", "L"):
+		for piece, bone in ARM_BONES.items():
+			parts.append(("Chr_Arm_%s_%s_%s" % (arm, piece, side), "%s.%s" % (bone, side), False))
+		for piece, bone in LEG_BONES.items():
+			parts.append(("Chr_Leg_%s_%s_%s" % (leg, piece, side), "%s.%s" % (bone, side), False))
 	if look["back"] >= 0:
-		parts.append(("Chr_Back_" + BACKS[look["back"]][0], None))
+		parts.append(("Chr_Back_" + BACKS[look["back"]][0], "Spine", False))
 	if look["propR"] >= 0:
-		parts.append(("Chr_Prop_" + PROPS[look["propR"]][0], "HandR"))
+		parts.append(("Chr_Prop_" + PROPS[look["propR"]][0], "Hand.R", True))
 	if look["propL"] >= 0:
-		parts.append(("Chr_Prop_" + PROPS[look["propL"]][0], "HandL"))
+		parts.append(("Chr_Prop_" + PROPS[look["propL"]][0], "Hand.L", True))
 	return parts
+
+
+def human_bindings():
+	"""모든 사람 파트가 붙는 뼈 — Human.anim의 part 줄. 손에 드는 것은 Hand.R로 적지만 왼손이면 Hand.L."""
+	out = [(name, "Head", False) for _, name in GENDERS]
+	out += [("Chr_Hair_" + k, "Head", False) for k, _, _ in HAIRS]
+	out += [("Chr_Hair_%s_Hat" % k, "Head", False) for k, _, _ in HAIRS]
+	out += [("Chr_Beard_" + k, "Head", False) for k, _ in BEARDS]
+	out += [("Chr_Hat_" + k, "Head", False) for k, _, _, _ in HEADWEAR]
+	out += [("Chr_Torso_%s_%s" % (g, k), "Spine", False) for k, _, _, _ in OUTFITS for g, _ in GENDERS]
+	for side in ("R", "L"):
+		out += [("Chr_Arm_%s_%s_%s" % (kind, piece, side), "%s.%s" % (ARM_BONES[piece], side), False)
+		        for kind, pieces in ARM_KINDS.items() for piece in pieces]
+		out += [("Chr_Leg_%s_%s_%s" % (kind, piece, side), "%s.%s" % (LEG_BONES[piece], side), False)
+		        for kind, pieces in LEG_KINDS.items() for piece in pieces]
+	out += [("Chr_Back_" + k, "Spine", False) for k, _ in BACKS]
+	out += [("Chr_Prop_" + k, "Hand.R", True) for k, _ in PROPS]
+	return out
 
 
 # ═══ .blend 정리와 미리보기 ═════════════════════════════════════════════
@@ -2037,12 +2172,12 @@ def place_look(look, objs, mats, cache, origin, col):
 	root.location = origin
 	root.scale = (s, s, s)
 	col.objects.link(root)
-	for mesh_name, socket in look_parts(look):
+	for mesh_name, bone, prop in look_parts(look):
 		src = objs[mesh_name]
 		ob = bpy.data.objects.new("%s.%s" % (look["key"], mesh_name), src.data)
 		ob.parent = root
-		if socket:
-			ob.location = SOCKETS[socket]
+		if prop:
+			ob.location = SOCKETS["HandR" if bone == "Hand.R" else "HandL"]
 		for i, slot in enumerate(ob.material_slots):
 			base = src.data.materials[i].name
 			pal = MATERIALS[base][2]
@@ -2143,9 +2278,50 @@ def render_sheet(cam, col, path, res, rot_deg=(62.0, 0.0, 0.0)):
 	bpy.ops.render.render(write_still=True)
 
 
+def build_rigs(mats, objs, looks):
+	"""뼈대 여덟 개(사람 + 몹 일곱)를 만들고 애니메이션을 굽고 내보낸다."""
+	meshes = {name: ob.data for name, ob in objs.items()}
+	rigs = []
+
+	human = rig.human_rig(human_bones(), human_bindings())
+	# 사람 리그는 바지 입은 주민 한 사람으로 보여 준다 — 망토를 두르면 다리가 가려 걸음새를 볼 수 없다
+	model = next((l for l in looks if l["key"] == "Commoner_M1"), looks[0] if looks else None)
+	show = look_parts(model) if model else []
+	tint = {"Skin": model["skin"], "Hair": model["hairColor"], "Cloth_Main": model["clothMain"],
+	        "Cloth_Sub": model["clothSub"]} if model else {}
+	rigs.append((human, show, tint))
+
+	mob_rigs = []
+	for c, bones, parts in mobs.build(Mesh):
+		blender_parts = []
+		for bone, m in parts.items():
+			ob = to_blender(m, mats)
+			objs[m.name] = ob
+			meshes[m.name] = ob.data
+			blender_parts.append(ob)
+		os.makedirs(os.path.join(OUT_MODELS, "Mob"), exist_ok=True)
+		tris = write_obj(blender_parts, os.path.join(OUT_MODELS, "Mob", c["key"] + ".obj"), "Mob_" + c["key"])
+		binding = [(m.name, bone, False) for bone, m in parts.items()]
+		r = rig.bird_rig(c, bones, binding) if c["key"] == "Hen" else rig.quad_rig(c, bones, binding)
+		rigs.append((r, binding, {"Fur": c["fur"][0], "FurSub": c["fur"][1]}))
+		mob_rigs.append((c, r))
+		print("몹 %-6s 뼈 %2d개, 토막 %2d개, 삼각형 %d개" % (c["key"], len(bones), len(parts), tris))
+
+	for r, show, _ in rigs:
+		rig.write_anim(r, os.path.join(OUT_MODELS, "Anim", r.name + ".anim"))
+		saved, r.parts = r.parts, (show if r.name == "Human" else r.parts)
+		bad = ["%s 닿지못함 %.3f 파묻힘 %.3f" % row for row in rig.check_feet(r, meshes) if row[1] > 0.004 or row[2] > 0.012]
+		r.parts = saved
+		print("검사 %-6s %s" % (r.name, "  ".join(bad) if bad else "발 이상 없음"))
+		print("애니 %-6s %s" % (r.name, "  ".join("%s %.2fs%s" % (c.name, c.duration, (" %.2f/s" % c.speed) if c.speed else "")
+		                                         for c in r.clips)))
+	return rigs, mob_rigs, meshes
+
+
 def main():
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	bpy.context.preferences.filepaths.save_version = 0   # models.blend1 같은 백업을 남기지 않는다
+	bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"   # 내보낸 키와 똑같이 보간
 	mats = make_materials()
 	builders = collect_builders()
 
@@ -2158,12 +2334,16 @@ def main():
 		objs[name] = ob
 		os.makedirs(os.path.join(OUT_MODELS, folder), exist_ok=True)
 		tris = write_obj(ob, os.path.join(OUT_MODELS, folder, name + ".obj"))
-		stats.append((name, folder, tris))
-	write_mtl(os.path.join(OUT_MODELS, "materials.mtl"))
-	write_parts(os.path.join(OUT_MODELS, "parts.txt"), stats)
-	print("메시 %d개, 삼각형 %d개" % (len(stats), sum(s[2] for s in stats)))
+		stats.append((name, "%s/%s.obj" % (folder, name), tris))
 
 	looks = read_looks()
+	rigs, mob_rigs, meshes = build_rigs(mats, objs, looks)
+	for c, r in mob_rigs:
+		for mesh, _, _ in r.parts:
+			stats.append((mesh, "Mob/%s.obj" % c["key"], sum(len(p.vertices) - 2 for p in meshes[mesh].polygons)))
+	write_mtl(os.path.join(OUT_MODELS, "materials.mtl"))
+	write_parts(os.path.join(OUT_MODELS, "parts.txt"), stats, [(c, r) for c, r in mob_rigs])
+	print("메시 %d개, 삼각형 %d개" % (len(stats), sum(s[2] for s in stats)))
 
 	# ── .blend 배치: 분류마다 모음 하나 ──
 	by_folder = {}
@@ -2193,7 +2373,7 @@ def main():
 	layout_grid(world_names, objs, cols["World"], (0, 45.0, 0), 11, 2.0, 4.2, size=0.14)
 
 	cols["NPC"] = new_collection("NPC_Looks")
-	cache = {}
+	cache = {}   # (재질, 팔레트 인덱스) → 물들인 재질 — NPC와 리그가 함께 쓴다
 	per_row = 12
 	for i, look in enumerate(looks):
 		r, c = divmod(i, per_row)
@@ -2201,8 +2381,41 @@ def main():
 		place_look(look, objs, mats, cache, origin, cols["NPC"])
 		label(look["key"], (origin[0], origin[1] - 0.5, 0.0), cols["NPC"], 0.09)
 
+	# ── 리그: 뼈대마다 아마추어 + 액션 ──
+	def tinter(choice):
+		def decorate(ob):
+			for i, slot in enumerate(ob.material_slots):
+				base = ob.data.materials[i].name
+				if base in choice:
+					slot.link = "OBJECT"
+					slot.material = tinted_material(mats, cache, base, choice[base])
+		return decorate
+
+	armatures = []
+	x = 0.0
+	for r, show, tint in rigs:
+		col = new_collection("Rig_" + r.name)
+		arm = rig.build_armature(r, col, meshes, show, tinter(tint))
+		arm.location = (x, -40.0, 0.0)
+		acts = rig.bake_actions(r, arm)
+		armatures.append((r, arm, acts, col))
+		x += 3.0
+
 	os.makedirs(OUT_ART, exist_ok=True)
+	glb_dir = os.path.join(OUT_ART, "glb")
+	os.makedirs(glb_dir, exist_ok=True)
+	for r, arm, acts, col in armatures:
+		rig.export_glb(arm, col, acts, os.path.join(glb_dir, r.name + ".glb"))
+
 	cam = setup_render()
+	ground = bpy.data.materials.new("PreviewGround")
+	ground.diffuse_color = (0.30, 0.31, 0.33, 1.0)
+	sheet_cols = []
+	for r, show, tint in rigs:
+		col = new_collection("Poses_" + r.name)
+		rig.pose_sheet(r, meshes, col, show, ground_mat=ground, decorate=tinter(tint))
+		sheet_cols.append((r, col))
+
 	blend_path = os.path.join(OUT_ART, "models.blend")
 	bpy.ops.wm.save_as_mainfile(filepath=blend_path, compress=True)
 	print("저장:", blend_path)
@@ -2215,9 +2428,17 @@ def main():
 	render_sheet(cam, cols["Character"], os.path.join(prev, "character_parts.jpg"), (2400, 1500))
 	render_sheet(cam, cols["Building"], os.path.join(prev, "buildings.jpg"), (2800, 900))
 	render_sheet(cam, cols["World"], os.path.join(prev, "nature_props_items.jpg"), (2400, 1600))
+	anim_dir = os.path.join(prev, "anim")
+	os.makedirs(anim_dir, exist_ok=True)
+	for r, col in sheet_cols:
+		render_sheet(cam, col, os.path.join(anim_dir, "poses_%s.jpg" % r.name), (2400, 2000), rot_deg=(84.0, 0.0, -90.0))
+	if "--no-video" not in sys.argv:
+		for r, arm, acts, col in armatures:
+			rig.render_reel(r, arm, acts, col, cam, os.path.join(anim_dir, r.name + ".mp4"))
 	for c in bpy.context.scene.collection.children:
 		c.hide_render = False
 	bpy.ops.wm.save_as_mainfile(filepath=blend_path, compress=True)
 
 
-main()
+if __name__ == "__main__":
+	main()

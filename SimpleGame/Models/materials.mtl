@@ -162,3 +162,38 @@ Kd 0.020 0.020 0.030
 
 newmtl Beak
 Kd 0.120 0.110 0.110
+
+newmtl Fur
+# tint fur
+Kd 0.300 0.300 0.320
+
+newmtl FurSub
+# tint fur
+Kd 0.550 0.530 0.500
+
+newmtl Wool
+Kd 0.800 0.770 0.700
+
+newmtl Hoof
+Kd 0.120 0.100 0.090
+
+newmtl Horn
+Kd 0.780 0.720 0.600
+
+newmtl Antler
+Kd 0.520 0.420 0.300
+
+newmtl Nose
+Kd 0.100 0.080 0.080
+
+newmtl Flesh
+Kd 0.720 0.520 0.500
+
+newmtl Claw
+Kd 0.180 0.160 0.140
+
+newmtl Comb
+Kd 0.720 0.140 0.120
+
+newmtl BeakYellow
+Kd 0.860 0.640 0.240
