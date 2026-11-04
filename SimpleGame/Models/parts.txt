@@ -1,0 +1,331 @@
+# 종소리가 닿는 곳까지 — 파트 목록
+#
+# tools/models/build_models.py가 만든다. 손으로 고치지 말고 스크립트를 고쳐 다시 돌릴 것.
+# 한 줄에 하나, 칸은 공백으로 나뉜다. '#' 뒤는 설명. [이름]이 구역의 시작이다.
+# 인덱스는 구역마다 0부터. -1은 '없음'. 새 파트는 언제나 구역 맨 뒤에 덧붙는다.
+#
+# 좌표는 OBJ와 같다: Y 위, 캐릭터는 +Z를 본다, 캐릭터의 오른손은 -X, 1 = 타일 한 칸(32px).
+# 캐릭터 파트는 모두 같은 캐릭터 공간에 놓여 있다 — 원점(발밑)에 그대로 겹쳐 그리면 사람 하나가 된다.
+# 손에 드는 것(prop)만 원점이 손잡이라서 [socket] 자리로 옮겨 붙인다.
+
+[gender]          # 인덱스 키 머리메시
+0  M  Chr_Head_M
+1  F  Chr_Head_F
+
+[hair]            # 인덱스 키 길이(short/long) 맨머리메시 모자아래메시
+0  Short_Crop  short  Chr_Hair_Short_Crop  Chr_Hair_Short_Crop_Hat
+1  Short_Messy  short  Chr_Hair_Short_Messy  Chr_Hair_Short_Messy_Hat
+2  Short_Bob  short  Chr_Hair_Short_Bob  Chr_Hair_Short_Bob_Hat
+3  Long_Straight  long  Chr_Hair_Long_Straight  Chr_Hair_Long_Straight_Hat
+4  Long_Ponytail  long  Chr_Hair_Long_Ponytail  Chr_Hair_Long_Ponytail_Hat
+5  Long_Braid  long  Chr_Hair_Long_Braid  Chr_Hair_Long_Braid_Hat
+6  Long_Bun  long  Chr_Hair_Long_Bun  Chr_Hair_Long_Bun_Hat
+
+[beard]           # 인덱스 키 메시
+0  Mustache  Chr_Beard_Mustache
+1  Full  Chr_Beard_Full
+2  Long  Chr_Beard_Long
+
+[headwear]        # 인덱스 키 메시 머리카락(0 = 모자아래메시로 바꿔 그림, 1 = 그리지 않음) 수염(0 그림 / 1 가림)
+0  Hood  Chr_Hat_Hood  1  0
+1  Helmet  Chr_Hat_Helmet  0  0
+2  HelmClosed  Chr_Hat_HelmClosed  1  1
+3  CapFeather  Chr_Hat_CapFeather  0  0
+4  Coif  Chr_Hat_Coif  1  0
+5  Straw  Chr_Hat_Straw  0  0
+6  Wizard  Chr_Hat_Wizard  0  0
+7  PlagueMask  Chr_Hat_PlagueMask  0  1
+
+[outfit]          # 인덱스 키 몸통(남) 몸통(여) 오른팔 왼팔 오른다리 왼다리
+0  Pants  Chr_Torso_M_Pants  Chr_Torso_F_Pants  Chr_Arm_Cloth_R  Chr_Arm_Cloth_L  Chr_Leg_Pants_R  Chr_Leg_Pants_L
+1  Armor  Chr_Torso_M_Armor  Chr_Torso_F_Armor  Chr_Arm_Armor_R  Chr_Arm_Armor_L  Chr_Leg_Armor_R  Chr_Leg_Armor_L
+2  Archer  Chr_Torso_M_Archer  Chr_Torso_F_Archer  Chr_Arm_Leather_R  Chr_Arm_Leather_L  Chr_Leg_Pants_R  Chr_Leg_Pants_L
+3  Robe  Chr_Torso_M_Robe  Chr_Torso_F_Robe  Chr_Arm_Cloth_R  Chr_Arm_Cloth_L  Chr_Leg_Robe_R  Chr_Leg_Robe_L
+4  Apron  Chr_Torso_M_Apron  Chr_Torso_F_Apron  Chr_Arm_Cloth_R  Chr_Arm_Cloth_L  Chr_Leg_Pants_R  Chr_Leg_Pants_L
+
+[back]            # 인덱스 키 메시
+0  Cloak  Chr_Back_Cloak
+1  Quiver  Chr_Back_Quiver
+2  Pack  Chr_Back_Pack
+3  Satchel  Chr_Back_Satchel
+
+[prop]            # 인덱스 키 메시   (오른손 · 왼손 어느 쪽에나 붙는다)
+0  Sword  Chr_Prop_Sword
+1  Shield  Chr_Prop_Shield
+2  Bow  Chr_Prop_Bow
+3  Spear  Chr_Prop_Spear
+4  Staff  Chr_Prop_Staff
+5  Hammer  Chr_Prop_Hammer
+6  Pickaxe  Chr_Prop_Pickaxe
+7  Lantern  Chr_Prop_Lantern
+8  Torch  Chr_Prop_Torch
+9  Book  Chr_Prop_Book
+10  Basket  Chr_Prop_Basket
+11  Letter  Chr_Prop_Letter
+
+[pivot]           # 관절 x y z  붙어 도는 파트 — 걷기 · 휘두르기는 이 점을 축으로 파트를 돌린다
+Head  0.000 0.780 0.000  head hair beard headwear
+ArmR  -0.200 0.755 0.000  armR propR
+ArmL  0.200 0.755 0.000  armL propL
+LegR  -0.085 0.420 0.000  legR
+LegL  0.085 0.420 0.000  legL
+
+[socket]          # 이름 x y z  손에 드는 것의 원점을 여기로 옮긴다
+HandR  -0.250 0.460 0.005
+HandL  0.250 0.460 0.005
+
+[palette.skin]    # 인덱스 키 r g b
+0  Fair  0.920 0.740 0.580
+1  Light  0.960 0.820 0.700
+2  Tan  0.780 0.580 0.420
+3  Brown  0.560 0.380 0.260
+4  Shade  0.075 0.075 0.095
+
+[palette.hair]    # 인덱스 키 r g b
+0  DarkBrown  0.190 0.140 0.100
+1  Black  0.080 0.070 0.070
+2  Chestnut  0.360 0.200 0.100
+3  AshBlonde  0.620 0.500 0.300
+4  Copper  0.500 0.220 0.120
+5  Grey  0.520 0.520 0.520
+6  White  0.800 0.780 0.740
+7  Shade  0.045 0.045 0.060
+
+[palette.cloth]    # 인덱스 키 r g b
+0  Commoner  0.620 0.520 0.400
+1  Merchant  0.860 0.620 0.240
+2  Hunter  0.440 0.580 0.320
+3  Doctor  0.800 0.820 0.860
+4  Informant  0.520 0.420 0.740
+5  Guard  0.560 0.600 0.680
+6  Knight  0.740 0.780 0.880
+7  Adventurer  0.620 0.400 0.300
+8  Courier  0.300 0.520 0.620
+9  Warrior  0.720 0.300 0.240
+10  Archer  0.400 0.560 0.300
+11  Healer  0.860 0.840 0.700
+12  Mage  0.440 0.360 0.780
+13  Guardian  0.500 0.560 0.660
+14  Cloak  0.240 0.210 0.180
+15  Hood  0.150 0.140 0.130
+16  Tunic  0.380 0.310 0.240
+17  Rust  0.360 0.200 0.120
+18  Linen  0.700 0.640 0.520
+19  MonkBrown  0.300 0.220 0.150
+20  Plague  0.100 0.090 0.090
+21  ShadeBody  0.045 0.045 0.060
+22  WardenRobe  0.040 0.035 0.052
+23  LeatherBrown  0.300 0.200 0.120
+24  Moss  0.260 0.300 0.200
+25  Wine  0.400 0.140 0.160
+26  SlateBlue  0.240 0.280 0.360
+
+[palette.roof]    # 인덱스 키 r g b
+0  Tile  0.360 0.200 0.150
+1  Slate  0.240 0.250 0.290
+2  Thatch  0.420 0.340 0.200
+
+[tint]            # 재질 팔레트 NPC칸   — 이 재질은 NPC(또는 집)마다 팔레트 색으로 갈아 끼운다
+Skin        skin   skin
+Hair        hair   hairColor
+Cloth_Main  cloth  clothMain
+Cloth_Sub   cloth  clothSub
+Roof        roof   House::style
+
+# ── 환경 ──
+# 원점은 차지하는 칸들의 가운데, 땅 높이(y = 0). 집은 앞면(문 쪽)이 +Z(화면 아래쪽)를 본다.
+
+[house]           # 가로칸 세로칸 메시 폐가메시   — World::House width/depth. 지붕 색은 style로 [palette.roof]
+3 2  Bld_House_3x2  Bld_House_3x2_Ruined
+3 3  Bld_House_3x3  Bld_House_3x3_Ruined
+4 2  Bld_House_4x2  Bld_House_4x2_Ruined
+4 3  Bld_House_4x3  Bld_House_4x3_Ruined
+
+[house.door]      # 메시 폐가메시 앞벽z  — 문 원점은 앞벽 바깥면 아래 가운데.
+# x = House::door x (가로칸/2 - 0.55),  z = 세로칸/2 - 0.1  (집 원점 기준)
+Bld_House_Door  Bld_House_Door_Broken
+
+[bell]            # 메시 원점(종탑 공간)   — 종탑은 2x2칸. 종은 이 점을 축으로 흔든다
+Bld_BellTower       0.000 0.000 0.000
+Bld_BellTower_Bell  0.000 4.780 0.000
+Bld_BellTower_Rope  0.000 0.000 0.000
+
+[wall]            # 종류 메시   — 한 칸짜리. X 방향으로 놓여 있으니 남북 울타리는 90도 돌린다
+Fence        Bld_Fence_Wood
+FenceCorner  Bld_Fence_Corner
+GatePost     Bld_Fence_GatePost
+GateLantern  Bld_Fence_GateLantern   # 문 옆 기둥에 겹쳐 그린다. 되찾은 마을에서만
+Stone        Bld_Wall_Stone
+StoneCorner  Bld_Wall_Stone_Corner
+
+[tree]            # World::Tree::kind 키 메시들(칸 좌표로 골라 쓴다)
+0  Broadleaf  Nat_Tree_Broadleaf_A  Nat_Tree_Broadleaf_B
+1  Pine  Nat_Tree_Pine_A  Nat_Tree_Pine_B
+2  Dead  Nat_Tree_Dead_A  Nat_Tree_Dead_B
+
+[tile]            # World 타일 번호 키 바닥메시
+0  Grass  Gnd_Grass
+1  Path  Gnd_Path
+2  Plaza  Gnd_Plaza
+6  Woods  Gnd_Woods
+6  WoodsFill  Nat_Woods_A  Nat_Woods_B   # 깊은 숲 칸 위에 세우는 덩어리
+
+[worldprop]       # World::kProp… 키 메시
+0  Rubble  Prp_Rubble
+1  Supply  Prp_Supply
+2  Barrel  Prp_Barrel
+
+[decor]           # Decor 순서 키 메시   — Cloth_Main은 그 사람의 직업 빛깔
+0  Sign  Prp_Sign
+1  Lantern  Prp_LanternPost
+2  Planter  Prp_Planter
+3  Banner  Prp_Banner
+4  Bench  Prp_Bench
+5  Crates  Prp_Crates
+
+[item]            # ItemKind 키 메시
+0  HealPack  Itm_HealPack
+1  Torch  Itm_Torch
+2  Oil  Itm_Oil
+3  WeaponStone  Itm_WeaponStone
+4  SoulStone  Itm_SoulStone
+5  Gold  Itm_Gold
+6  Magnet  Itm_Magnet
+
+[mesh]            # 메시 파일 삼각형수 — 모든 메시
+Chr_Head_M  Character/Chr_Head_M.obj  202
+Chr_Head_F  Character/Chr_Head_F.obj  226
+Chr_Hair_Short_Crop  Character/Chr_Hair_Short_Crop.obj  104
+Chr_Hair_Short_Messy  Character/Chr_Hair_Short_Messy.obj  138
+Chr_Hair_Short_Bob  Character/Chr_Hair_Short_Bob.obj  104
+Chr_Hair_Long_Straight  Character/Chr_Hair_Long_Straight.obj  172
+Chr_Hair_Long_Ponytail  Character/Chr_Hair_Long_Ponytail.obj  134
+Chr_Hair_Long_Braid  Character/Chr_Hair_Long_Braid.obj  228
+Chr_Hair_Long_Bun  Character/Chr_Hair_Long_Bun.obj  142
+Chr_Hair_Short_Crop_Hat  Character/Chr_Hair_Short_Crop_Hat.obj  124
+Chr_Hair_Short_Messy_Hat  Character/Chr_Hair_Short_Messy_Hat.obj  100
+Chr_Hair_Short_Bob_Hat  Character/Chr_Hair_Short_Bob_Hat.obj  100
+Chr_Hair_Long_Straight_Hat  Character/Chr_Hair_Long_Straight_Hat.obj  192
+Chr_Hair_Long_Ponytail_Hat  Character/Chr_Hair_Long_Ponytail_Hat.obj  154
+Chr_Hair_Long_Braid_Hat  Character/Chr_Hair_Long_Braid_Hat.obj  248
+Chr_Hair_Long_Bun_Hat  Character/Chr_Hair_Long_Bun_Hat.obj  162
+Chr_Beard_Mustache  Character/Chr_Beard_Mustache.obj  24
+Chr_Beard_Full  Character/Chr_Beard_Full.obj  70
+Chr_Beard_Long  Character/Chr_Beard_Long.obj  86
+Chr_Hat_Hood  Character/Chr_Hat_Hood.obj  166
+Chr_Hat_Helmet  Character/Chr_Hat_Helmet.obj  126
+Chr_Hat_HelmClosed  Character/Chr_Hat_HelmClosed.obj  140
+Chr_Hat_CapFeather  Character/Chr_Hat_CapFeather.obj  102
+Chr_Hat_Coif  Character/Chr_Hat_Coif.obj  156
+Chr_Hat_Straw  Character/Chr_Hat_Straw.obj  118
+Chr_Hat_Wizard  Character/Chr_Hat_Wizard.obj  110
+Chr_Hat_PlagueMask  Character/Chr_Hat_PlagueMask.obj  194
+Chr_Torso_M_Pants  Character/Chr_Torso_M_Pants.obj  160
+Chr_Torso_F_Pants  Character/Chr_Torso_F_Pants.obj  192
+Chr_Torso_M_Armor  Character/Chr_Torso_M_Armor.obj  264
+Chr_Torso_F_Armor  Character/Chr_Torso_F_Armor.obj  264
+Chr_Torso_M_Archer  Character/Chr_Torso_M_Archer.obj  238
+Chr_Torso_F_Archer  Character/Chr_Torso_F_Archer.obj  254
+Chr_Torso_M_Robe  Character/Chr_Torso_M_Robe.obj  248
+Chr_Torso_F_Robe  Character/Chr_Torso_F_Robe.obj  248
+Chr_Torso_M_Apron  Character/Chr_Torso_M_Apron.obj  208
+Chr_Torso_F_Apron  Character/Chr_Torso_F_Apron.obj  240
+Chr_Arm_Cloth_R  Character/Chr_Arm_Cloth_R.obj  88
+Chr_Arm_Cloth_L  Character/Chr_Arm_Cloth_L.obj  88
+Chr_Arm_Armor_R  Character/Chr_Arm_Armor_R.obj  88
+Chr_Arm_Armor_L  Character/Chr_Arm_Armor_L.obj  88
+Chr_Arm_Leather_R  Character/Chr_Arm_Leather_R.obj  88
+Chr_Arm_Leather_L  Character/Chr_Arm_Leather_L.obj  88
+Chr_Leg_Pants_R  Character/Chr_Leg_Pants_R.obj  52
+Chr_Leg_Pants_L  Character/Chr_Leg_Pants_L.obj  52
+Chr_Leg_Armor_R  Character/Chr_Leg_Armor_R.obj  56
+Chr_Leg_Armor_L  Character/Chr_Leg_Armor_L.obj  56
+Chr_Leg_Robe_R  Character/Chr_Leg_Robe_R.obj  32
+Chr_Leg_Robe_L  Character/Chr_Leg_Robe_L.obj  32
+Chr_Back_Cloak  Character/Chr_Back_Cloak.obj  116
+Chr_Back_Quiver  Character/Chr_Back_Quiver.obj  112
+Chr_Back_Pack  Character/Chr_Back_Pack.obj  88
+Chr_Back_Satchel  Character/Chr_Back_Satchel.obj  60
+Chr_Prop_Sword  Character/Chr_Prop_Sword.obj  70
+Chr_Prop_Shield  Character/Chr_Prop_Shield.obj  60
+Chr_Prop_Bow  Character/Chr_Prop_Bow.obj  152
+Chr_Prop_Spear  Character/Chr_Prop_Spear.obj  46
+Chr_Prop_Staff  Character/Chr_Prop_Staff.obj  64
+Chr_Prop_Hammer  Character/Chr_Prop_Hammer.obj  28
+Chr_Prop_Pickaxe  Character/Chr_Prop_Pickaxe.obj  52
+Chr_Prop_Lantern  Character/Chr_Prop_Lantern.obj  86
+Chr_Prop_Torch  Character/Chr_Prop_Torch.obj  60
+Chr_Prop_Book  Character/Chr_Prop_Book.obj  36
+Chr_Prop_Basket  Character/Chr_Prop_Basket.obj  192
+Chr_Prop_Letter  Character/Chr_Prop_Letter.obj  32
+Bld_House_3x2  Building/Bld_House_3x2.obj  508
+Bld_House_3x2_Ruined  Building/Bld_House_3x2_Ruined.obj  464
+Bld_House_3x3  Building/Bld_House_3x3.obj  508
+Bld_House_3x3_Ruined  Building/Bld_House_3x3_Ruined.obj  464
+Bld_House_4x2  Building/Bld_House_4x2.obj  556
+Bld_House_4x2_Ruined  Building/Bld_House_4x2_Ruined.obj  488
+Bld_House_4x3  Building/Bld_House_4x3.obj  556
+Bld_House_4x3_Ruined  Building/Bld_House_4x3_Ruined.obj  488
+Bld_House_Door  Building/Bld_House_Door.obj  140
+Bld_House_Door_Broken  Building/Bld_House_Door_Broken.obj  72
+Bld_BellTower  Building/Bld_BellTower.obj  342
+Bld_BellTower_Bell  Building/Bld_BellTower_Bell.obj  198
+Bld_BellTower_Rope  Building/Bld_BellTower_Rope.obj  52
+Bld_Fence_Wood  Building/Bld_Fence_Wood.obj  42
+Bld_Fence_Corner  Building/Bld_Fence_Corner.obj  18
+Bld_Fence_GatePost  Building/Bld_Fence_GatePost.obj  36
+Bld_Fence_GateLantern  Building/Bld_Fence_GateLantern.obj  98
+Bld_Wall_Stone  Building/Bld_Wall_Stone.obj  120
+Bld_Wall_Stone_Corner  Building/Bld_Wall_Stone_Corner.obj  30
+Nat_Tree_Broadleaf_A  Nature/Nat_Tree_Broadleaf_A.obj  244
+Nat_Tree_Broadleaf_B  Nature/Nat_Tree_Broadleaf_B.obj  186
+Nat_Tree_Pine_A  Nature/Nat_Tree_Pine_A.obj  122
+Nat_Tree_Pine_B  Nature/Nat_Tree_Pine_B.obj  148
+Nat_Tree_Dead_A  Nature/Nat_Tree_Dead_A.obj  104
+Nat_Tree_Dead_B  Nature/Nat_Tree_Dead_B.obj  86
+Nat_Woods_A  Nature/Nat_Woods_A.obj  282
+Nat_Woods_B  Nature/Nat_Woods_B.obj  282
+Nat_Stump  Nature/Nat_Stump.obj  98
+Nat_Log  Nature/Nat_Log.obj  84
+Nat_Rock_Small_A  Nature/Nat_Rock_Small_A.obj  24
+Nat_Rock_Small_B  Nature/Nat_Rock_Small_B.obj  48
+Nat_Rock_Medium  Nature/Nat_Rock_Medium.obj  52
+Nat_Rock_Large  Nature/Nat_Rock_Large.obj  76
+Nat_Rock_Flat  Nature/Nat_Rock_Flat.obj  28
+Nat_Grass_A  Nature/Nat_Grass_A.obj  28
+Nat_Grass_B  Nature/Nat_Grass_B.obj  36
+Nat_Bush_A  Nature/Nat_Bush_A.obj  84
+Nat_Bush_B  Nature/Nat_Bush_B.obj  126
+Nat_Flowers  Nature/Nat_Flowers.obj  140
+Nat_Reeds  Nature/Nat_Reeds.obj  108
+Nat_Mushrooms  Nature/Nat_Mushrooms.obj  102
+Gnd_Grass  Ground/Gnd_Grass.obj  12
+Gnd_Path  Ground/Gnd_Path.obj  12
+Gnd_Plaza  Ground/Gnd_Plaza.obj  60
+Gnd_Woods  Ground/Gnd_Woods.obj  60
+Prp_Crate  Prop/Prp_Crate.obj  84
+Prp_Crates  Prop/Prp_Crates.obj  252
+Prp_Barrel  Prop/Prp_Barrel.obj  204
+Prp_Supply  Prop/Prp_Supply.obj  138
+Prp_Rubble  Prop/Prp_Rubble.obj  192
+Prp_Sign  Prop/Prp_Sign.obj  64
+Prp_LanternPost  Prop/Prp_LanternPost.obj  130
+Prp_Planter  Prop/Prp_Planter.obj  104
+Prp_Banner  Prop/Prp_Banner.obj  92
+Prp_Bench  Prop/Prp_Bench.obj  84
+Prp_Well  Prop/Prp_Well.obj  288
+Prp_Campfire  Prop/Prp_Campfire.obj  266
+Prp_Torch  Prop/Prp_Torch.obj  60
+Prp_Gravestone_A  Prop/Prp_Gravestone_A.obj  68
+Prp_Gravestone_B  Prop/Prp_Gravestone_B.obj  52
+Prp_Cart_Broken  Prop/Prp_Cart_Broken.obj  484
+Prp_Haystack  Prop/Prp_Haystack.obj  74
+Itm_HealPack  Item/Itm_HealPack.obj  132
+Itm_Oil  Item/Itm_Oil.obj  124
+Itm_Torch  Item/Itm_Torch.obj  36
+Itm_WeaponStone  Item/Itm_WeaponStone.obj  54
+Itm_SoulStone  Item/Itm_SoulStone.obj  10
+Itm_Gold  Item/Itm_Gold.obj  144
+Itm_Magnet  Item/Itm_Magnet.obj  160
+Crt_Crow_Perched  Creature/Crt_Crow_Perched.obj  150
+Crt_Crow_Flying  Creature/Crt_Crow_Flying.obj  162

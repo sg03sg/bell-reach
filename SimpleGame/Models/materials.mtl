@@ -1,0 +1,164 @@
+# 종소리가 닿는 곳까지 — 모든 모델이 함께 쓰는 재질
+# tools/models/build_models.py가 만들었다. 손으로 고치지 말 것.
+# Kd는 기본 빛깔. '# tint <팔레트>'가 붙은 재질은 NPC · 집마다 parts.txt의 팔레트로 갈아 끼운다.
+# Ke는 발광(색 x 세기). Window는 되찾은 마을에서만 켠다.
+
+newmtl Skin
+# tint skin
+Kd 0.920 0.740 0.580
+
+newmtl Hair
+# tint hair
+Kd 0.190 0.140 0.100
+
+newmtl Cloth_Main
+# tint cloth
+Kd 0.380 0.310 0.240
+
+newmtl Cloth_Sub
+# tint cloth
+Kd 0.240 0.210 0.180
+
+newmtl Eye
+Kd 0.050 0.040 0.040
+
+newmtl Leather
+Kd 0.300 0.200 0.120
+
+newmtl Metal
+Kd 0.400 0.400 0.420
+
+newmtl Steel
+Kd 0.820 0.840 0.900
+
+newmtl Wood
+Kd 0.340 0.230 0.140
+
+newmtl WoodDark
+Kd 0.200 0.140 0.090
+
+newmtl Rope
+Kd 0.450 0.380 0.260
+
+newmtl Paper
+Kd 0.780 0.720 0.580
+
+newmtl Glass
+Kd 0.550 0.620 0.660
+
+newmtl Glow
+Kd 1.000 0.820 0.500
+Ke 8.000 6.560 4.000
+
+newmtl Flame
+Kd 1.000 0.420 0.140
+Ke 5.000 2.100 0.700
+
+newmtl FlameCore
+Kd 1.000 0.920 0.700
+Ke 9.000 8.280 6.300
+
+newmtl Bronze
+Kd 0.580 0.440 0.220
+
+newmtl Gold
+Kd 0.950 0.720 0.280
+
+newmtl Plaster
+Kd 0.470 0.410 0.330
+
+newmtl Timber
+Kd 0.220 0.150 0.100
+
+newmtl Roof
+# tint roof
+Kd 0.360 0.200 0.150
+
+newmtl Thatch
+Kd 0.420 0.340 0.200
+
+newmtl Stone
+Kd 0.340 0.360 0.400
+
+newmtl StoneDark
+Kd 0.210 0.220 0.250
+
+newmtl Rubble
+Kd 0.420 0.380 0.310
+
+newmtl Window
+Kd 0.050 0.050 0.070
+Ke 0.125 0.125 0.175
+
+newmtl Leaf
+Kd 0.170 0.250 0.150
+
+newmtl LeafLight
+Kd 0.250 0.340 0.200
+
+newmtl LeafDry
+Kd 0.330 0.270 0.160
+
+newmtl Pine
+Kd 0.120 0.210 0.160
+
+newmtl Bark
+Kd 0.240 0.170 0.110
+
+newmtl DeadWood
+Kd 0.300 0.270 0.240
+
+newmtl Grass
+Kd 0.200 0.270 0.170
+
+newmtl GrassDry
+Kd 0.330 0.300 0.180
+
+newmtl Moss
+Kd 0.160 0.220 0.130
+
+newmtl Dirt
+Kd 0.360 0.290 0.200
+
+newmtl Plaza
+Kd 0.400 0.400 0.420
+
+newmtl Water
+Kd 0.100 0.140 0.180
+
+newmtl Flower
+Kd 0.700 0.660 0.460
+
+newmtl FlowerDusk
+Kd 0.500 0.420 0.580
+
+newmtl Mushroom
+Kd 0.720 0.660 0.560
+
+newmtl Supply
+Kd 0.450 0.620 0.520
+
+newmtl Potion
+Kd 0.740 0.140 0.140
+
+newmtl Oil
+Kd 0.620 0.440 0.160
+
+newmtl Crystal
+Kd 0.500 0.580 0.720
+
+newmtl Soul
+Kd 0.550 0.780 1.000
+Ke 1.925 2.730 3.500
+
+newmtl Magnet
+Kd 0.800 0.160 0.160
+
+newmtl Rust
+Kd 0.360 0.200 0.120
+
+newmtl Crow
+Kd 0.020 0.020 0.030
+
+newmtl Beak
+Kd 0.120 0.110 0.110

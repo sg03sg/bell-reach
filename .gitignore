@@ -6,6 +6,8 @@
 *.o
 *.d
 *.obj
+# 단, 3D 모델(Wavefront OBJ)은 빌드 산출물이 아니다
+!/SimpleGame/Models/**/*.obj
 *.exe
 *.ilk
 *.pdb
