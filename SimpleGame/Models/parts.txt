@@ -79,6 +79,81 @@ Hen  Anim/Hen.anim
 [clip]            # 모든 뼈대가 같은 이름의 클립 일곱 개를 가진다
 Idle Walk Run Jump TurnL90 TurnR90 Turn180
 
+[anim]            # 뼈대 클립 길이(초) 반복(0|1) 속도(타일/초) 끝나면돌아간각도(도, + 왼쪽)
+# .anim의 clip 줄과 같은 값. glTF에는 이 값들이 없으므로 GLB로 읽을 때는 여기서 가져간다
+Human  Idle     4.0000 1 0.0000 0.0
+Human  Walk     0.7333 1 0.5909 0.0
+Human  Run      0.5333 1 1.6667 0.0
+Human  Jump     1.0000 0 0.0000 0.0
+Human  TurnL90  0.5333 0 0.0000 90.0
+Human  TurnR90  0.5333 0 0.0000 -90.0
+Human  Turn180  0.8000 0 0.0000 180.0
+Wolf   Idle     4.0000 1 0.0000 0.0
+Wolf   Walk     1.0667 1 0.3214 0.0
+Wolf   Run      0.4000 1 2.5000 0.0
+Wolf   Jump     1.0667 0 0.0000 0.0
+Wolf   TurnL90  1.0000 0 0.0000 90.0
+Wolf   TurnR90  1.0000 0 0.0000 -90.0
+Wolf   Turn180  1.8000 0 0.0000 180.0
+Bear   Idle     4.0000 1 0.0000 0.0
+Bear   Walk     1.3333 1 0.3125 0.0
+Bear   Run      0.6667 1 1.4211 0.0
+Bear   Jump     1.2000 0 0.0000 0.0
+Bear   TurnL90  1.3333 0 0.0000 90.0
+Bear   TurnR90  1.3333 0 0.0000 -90.0
+Bear   Turn180  2.4000 0 0.0000 180.0
+Boar   Idle     4.0000 1 0.0000 0.0
+Boar   Walk     0.9333 1 0.2602 0.0
+Boar   Run      0.4000 1 1.6176 0.0
+Boar   Jump     0.9333 0 0.0000 0.0
+Boar   TurnL90  0.9333 0 0.0000 90.0
+Boar   TurnR90  0.9333 0 0.0000 -90.0
+Boar   Turn180  1.6667 0 0.0000 180.0
+Rat    Idle     3.0000 1 0.0000 0.0
+Rat    Walk     0.6000 1 0.2051 0.0
+Rat    Run      0.3333 1 0.9706 0.0
+Rat    Jump     0.7333 0 0.0000 0.0
+Rat    TurnL90  0.6667 0 0.0000 90.0
+Rat    TurnR90  0.6667 0 0.0000 -90.0
+Rat    Turn180  1.2000 0 0.0000 180.0
+Deer   Idle     4.0000 1 0.0000 0.0
+Deer   Walk     1.1333 1 0.3151 0.0
+Deer   Run      0.4667 1 1.9286 0.0
+Deer   Jump     1.1333 0 0.0000 0.0
+Deer   TurnL90  1.0000 0 0.0000 90.0
+Deer   TurnR90  1.0000 0 0.0000 -90.0
+Deer   Turn180  1.8000 0 0.0000 180.0
+Sheep  Idle     4.0000 1 0.0000 0.0
+Sheep  Walk     1.0000 1 0.2429 0.0
+Sheep  Run      0.4667 1 1.0714 0.0
+Sheep  Jump     0.8667 0 0.0000 0.0
+Sheep  TurnL90  1.0000 0 0.0000 90.0
+Sheep  TurnR90  1.0000 0 0.0000 -90.0
+Sheep  Turn180  1.8000 0 0.0000 180.0
+Hen    Idle     3.0000 1 0.0000 0.0
+Hen    Walk     0.6000 1 0.1944 0.0
+Hen    Run      0.3333 1 0.7500 0.0
+Hen    Jump     0.8667 0 0.0000 0.0
+Hen    TurnL90  0.4667 0 0.0000 90.0
+Hen    TurnR90  0.4667 0 0.0000 -90.0
+Hen    Turn180  0.7333 0 0.0000 180.0
+
+[glb]             # 파일 내용   — GLB/ 아래. 노드 이름 = 메시 이름(손에 드는 것은 .R / .L이 붙는다)
+Human.glb  Human 뼈대 + 사람 파트 83개(손에 드는 것은 양손에 하나씩) + 클립 일곱 개
+Wolf.glb  Wolf 뼈대 + 토막 + 클립 일곱 개
+Bear.glb  Bear 뼈대 + 토막 + 클립 일곱 개
+Boar.glb  Boar 뼈대 + 토막 + 클립 일곱 개
+Rat.glb  Rat 뼈대 + 토막 + 클립 일곱 개
+Deer.glb  Deer 뼈대 + 토막 + 클립 일곱 개
+Sheep.glb  Sheep 뼈대 + 토막 + 클립 일곱 개
+Hen.glb  Hen 뼈대 + 토막 + 클립 일곱 개
+Env_Building.glb  Building/*.obj와 같은 메시들 — 리그 없음, 모두 원점
+Env_Nature.glb  Nature/*.obj와 같은 메시들 — 리그 없음, 모두 원점
+Env_Ground.glb  Ground/*.obj와 같은 메시들 — 리그 없음, 모두 원점
+Env_Prop.glb  Prop/*.obj와 같은 메시들 — 리그 없음, 모두 원점
+Env_Item.glb  Item/*.obj와 같은 메시들 — 리그 없음, 모두 원점
+Env_Creature.glb  Creature/*.obj와 같은 메시들 — 리그 없음, 모두 원점
+
 [mob]             # 인덱스 키 종류 메시파일 뼈대파일 털(Fur) 털(FurSub)  — 털은 [palette.fur]
 0  Wolf  predator  Mob/Wolf.obj  Anim/Wolf.anim  0  1   # 늑대
 1  Bear  predator  Mob/Bear.obj  Anim/Bear.anim  2  3   # 곰
@@ -175,7 +250,7 @@ FurSub      fur    [mob] 털(FurSub)
 4 2  Bld_House_4x2  Bld_House_4x2_Ruined
 4 3  Bld_House_4x3  Bld_House_4x3_Ruined
 
-[house.door]      # 메시 폐가메시 앞벽z  — 문 원점은 앞벽 바깥면 아래 가운데.
+[house.door]      # 메시 폐가메시  — 문 원점은 앞벽 바깥면 아래 가운데.
 # x = House::door x (가로칸/2 - 0.55),  z = 세로칸/2 - 0.1  (집 원점 기준)
 Bld_House_Door  Bld_House_Door_Broken
 
@@ -217,7 +292,7 @@ StoneCorner  Bld_Wall_Stone_Corner
 4  Bench  Prp_Bench
 5  Crates  Prp_Crates
 
-[item]            # ItemKind 키 메시
+[item]            # 인덱스 키 메시   — 키 이름으로 찾을 것: HealPack~WeaponStone은 ItemKind(None이 0이라 값 = 인덱스+1), 나머지는 떨어지는 것(영혼석 · 골드 · 자석)
 0  HealPack  Itm_HealPack
 1  Torch  Itm_Torch
 2  Oil  Itm_Oil

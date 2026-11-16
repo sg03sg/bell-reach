@@ -23,7 +23,7 @@ import bpy
 from mathutils import Matrix, Quaternion, Vector
 
 FPS = 30
-KEY_STEP = 2      # 키프레임 간격(프레임). 2 = 초당 15키
+KEY_STEP = 1      # 키프레임 간격(프레임). 1 = 초당 30키 — 빠른 동작(질주하는 앞발)은 2프레임 사이에도 크게 돈다
 TO_OBJ = Matrix(((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, -1.0, 0.0)))   # Blender(Z 위) → OBJ(Y 위)
 ID = Quaternion()
 
@@ -846,7 +846,7 @@ def build_armature(rig, col, meshes, parts=None, decorate=None):
 	parts를 주면 그 파트만 붙인다(사람은 파트가 수십 개라 한 사람 몫만 보인다)."""
 	skel = rig.skel
 	data = bpy.data.armatures.new(rig.name + "_Armature")
-	arm = bpy.data.objects.new("Rig_" + rig.name, data)
+	arm = bpy.data.objects.new(rig.name, data)     # glTF에서 뼈대 노드 이름이 된다
 	col.objects.link(arm)
 	data.display_type = "STICK"
 	bpy.context.view_layer.objects.active = arm
@@ -872,7 +872,9 @@ def build_armature(rig, col, meshes, parts=None, decorate=None):
 	bpy.context.view_layer.update()
 	objs = []
 	for mesh, bone, prop in (parts or rig.parts):
-		ob = bpy.data.objects.new("%s.%s" % (rig.name, mesh), meshes[mesh])
+		# 오브젝트 이름 = glTF 노드 이름. 손에 드는 것은 양손에 하나씩 있으므로 .R / .L을 붙인다
+		name = mesh + ("." + bone.split(".")[-1] if prop else "")
+		ob = bpy.data.objects.new(name, meshes[mesh])
 		col.objects.link(ob)
 		if decorate:
 			decorate(ob)
@@ -998,6 +1000,21 @@ def pose_sheet(rig, meshes, col, parts=None, columns=8, step=None, row=None, gro
 
 
 # ═══ glTF · 미리보기 영상 ═══════════════════════════════════════════════
+
+def export_static_glb(objs, path):
+	"""리그 없는 메시들을 .glb 하나로 — 메시마다 노드 하나, 모두 원점에."""
+	for ob in bpy.context.view_layer.objects:
+		ob.select_set(False)
+	for ob in objs:
+		ob.select_set(True)
+	try:
+		bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_animations=False)
+		print("glb:", path)
+	except Exception as e:   # noqa: BLE001
+		print("glb 내보내기 실패 (%s): %s" % (os.path.basename(path), e))
+	for ob in objs:
+		ob.select_set(False)
+
 
 def export_glb(arm, col, actions, path):
 	"""아마추어와 붙은 메시, 액션 전부를 .glb 하나로. 실패해도 나머지 작업은 이어 간다."""

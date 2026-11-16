@@ -14,7 +14,8 @@
 #   SimpleGame/Models/Mob/<짐승>.obj            몹 하나에 파일 하나, 뼈마다 o 하나
 #   SimpleGame/Models/Anim/<뼈대>.anim          뼈대 · 파트가 붙는 뼈 · 키프레임 클립 (rig.py)
 #   art/models.blend                           Blender에서 열어 볼 원본 (아마추어 · 액션 포함)
-#   art/glb/<뼈대>.glb                          리그와 애니메이션을 담은 glTF (다른 도구에서 열어 보기용)
+#   SimpleGame/Models/GLB/<뼈대>.glb            리그 · 붙은 파트 · 클립 일곱 개를 담은 glTF (사람은 파트 전부)
+#   SimpleGame/Models/GLB/Env_<분류>.glb        리그 없는 메시들 — 분류마다 하나, 메시마다 노드 하나
 #   art/previews/*.jpg                         미리보기
 #
 # 읽는 것
@@ -1928,7 +1929,7 @@ def obj_coords(p):
 	return (p[0] + 0.0, p[2] + 0.0, -p[1] + 0.0)   # + 0.0으로 -0.0을 지운다
 
 
-def write_parts(path, stats, mob_rigs):
+def write_parts(path, stats, mob_rigs, rigs=()):
 	L = []
 	w = L.append
 	w("# 종소리가 닿는 곳까지 — 파트 목록")
@@ -1980,6 +1981,19 @@ def write_parts(path, stats, mob_rigs):
 	w("[clip]            # 모든 뼈대가 같은 이름의 클립 일곱 개를 가진다")
 	w("Idle Walk Run Jump TurnL90 TurnR90 Turn180")
 	w("")
+	w("[anim]            # 뼈대 클립 길이(초) 반복(0|1) 속도(타일/초) 끝나면돌아간각도(도, + 왼쪽)")
+	w("# .anim의 clip 줄과 같은 값. glTF에는 이 값들이 없으므로 GLB로 읽을 때는 여기서 가져간다")
+	for r in rigs:
+		for c in r.clips:
+			w("%-6s %-8s %.4f %d %.4f %.1f" % (r.name, c.name, c.duration, 1 if c.loop else 0, c.speed, c.yaw))
+	w("")
+	w("[glb]             # 파일 내용   — GLB/ 아래. 노드 이름 = 메시 이름(손에 드는 것은 .R / .L이 붙는다)")
+	w("Human.glb  Human 뼈대 + 사람 파트 83개(손에 드는 것은 양손에 하나씩) + 클립 일곱 개")
+	for c, _ in mob_rigs:
+		w("%s.glb  %s 뼈대 + 토막 + 클립 일곱 개" % (c["key"], c["key"]))
+	for folder in ("Building", "Nature", "Ground", "Prop", "Item", "Creature"):
+		w("Env_%s.glb  %s/*.obj와 같은 메시들 — 리그 없음, 모두 원점" % (folder, folder))
+	w("")
 	w("[mob]             # 인덱스 키 종류 메시파일 뼈대파일 털(Fur) 털(FurSub)  — 털은 [palette.fur]")
 	for i, (c, _) in enumerate(mob_rigs):
 		w("%d  %s  %s  Mob/%s.obj  Anim/%s.anim  %d  %d   # %s" % (i, c["key"], c["kind"], c["key"], c["key"], c["fur"][0], c["fur"][1], c["title"]))
@@ -2005,7 +2019,7 @@ def write_parts(path, stats, mob_rigs):
 	for (W, D) in HOUSE_SIZES:
 		w("%d %d  Bld_House_%dx%d  Bld_House_%dx%d_Ruined" % (W, D, W, D, W, D))
 	w("")
-	w("[house.door]      # 메시 폐가메시 앞벽z  — 문 원점은 앞벽 바깥면 아래 가운데.")
+	w("[house.door]      # 메시 폐가메시  — 문 원점은 앞벽 바깥면 아래 가운데.")
 	w("# x = House::door x (가로칸/2 - 0.55),  z = 세로칸/2 - 0.1  (집 원점 기준)")
 	w("Bld_House_Door  Bld_House_Door_Broken")
 	w("")
@@ -2039,7 +2053,7 @@ def write_parts(path, stats, mob_rigs):
 	for i, (key, mesh) in enumerate(DECOR_KINDS):
 		w("%d  %s  %s" % (i, key, mesh))
 	w("")
-	w("[item]            # ItemKind 키 메시")
+	w("[item]            # 인덱스 키 메시   — 키 이름으로 찾을 것: HealPack~WeaponStone은 ItemKind(None이 0이라 값 = 인덱스+1), 나머지는 떨어지는 것(영혼석 · 골드 · 자석)")
 	for i, (key, mesh) in enumerate(ITEM_KINDS):
 		w("%d  %s  %s" % (i, key, mesh))
 	w("")
@@ -2322,6 +2336,8 @@ def main():
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	bpy.context.preferences.filepaths.save_version = 0   # models.blend1 같은 백업을 남기지 않는다
 	bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"   # 내보낸 키와 똑같이 보간
+	bpy.context.scene.render.fps = rig.FPS     # 키는 30fps 프레임에 찍는다 — 기본값 24로 두면 glb 클립이 25% 느려진다
+	bpy.context.scene.render.fps_base = 1.0
 	mats = make_materials()
 	builders = collect_builders()
 
@@ -2342,7 +2358,7 @@ def main():
 		for mesh, _, _ in r.parts:
 			stats.append((mesh, "Mob/%s.obj" % c["key"], sum(len(p.vertices) - 2 for p in meshes[mesh].polygons)))
 	write_mtl(os.path.join(OUT_MODELS, "materials.mtl"))
-	write_parts(os.path.join(OUT_MODELS, "parts.txt"), stats, [(c, r) for c, r in mob_rigs])
+	write_parts(os.path.join(OUT_MODELS, "parts.txt"), stats, [(c, r) for c, r in mob_rigs], [r for r, _, _ in rigs])
 	print("메시 %d개, 삼각형 %d개" % (len(stats), sum(s[2] for s in stats)))
 
 	# ── .blend 배치: 분류마다 모음 하나 ──
@@ -2391,21 +2407,49 @@ def main():
 					slot.material = tinted_material(mats, cache, base, choice[base])
 		return decorate
 
+	# 원본 메시 오브젝트는 이름을 비켜 둔다 — glTF 노드 이름(= 오브젝트 이름)을 메시 이름 그대로 쓰기 위해
+	for ob in objs.values():
+		ob.name = "Src." + ob.name
+
 	armatures = []
 	x = 0.0
 	for r, show, tint in rigs:
 		col = new_collection("Rig_" + r.name)
-		arm = rig.build_armature(r, col, meshes, show, tinter(tint))
-		arm.location = (x, -40.0, 0.0)
+		attach = r.parts
+		if r.name == "Human":
+			# 사람 glb에는 파트 83개를 모두 붙인다. 손에 드는 것은 양손에 하나씩
+			attach = r.parts + [(m, "Hand.L", True) for m, b, p in r.parts if p]
+		arm = rig.build_armature(r, col, meshes, attach, tinter(tint))
 		acts = rig.bake_actions(r, arm)
-		armatures.append((r, arm, acts, col))
-		x += 3.0
+		armatures.append((r, arm, acts, col, show))
 
 	os.makedirs(OUT_ART, exist_ok=True)
-	glb_dir = os.path.join(OUT_ART, "glb")
+	glb_dir = os.path.join(OUT_MODELS, "GLB")
 	os.makedirs(glb_dir, exist_ok=True)
-	for r, arm, acts, col in armatures:
+	for r, arm, acts, col, show in armatures:
 		rig.export_glb(arm, col, acts, os.path.join(glb_dir, r.name + ".glb"))
+	for i, (r, arm, acts, col, show) in enumerate(armatures):
+		arm.location = (i * 3.0, -40.0, 0.0)
+		if r.name == "Human":
+			# .blend에서는 한 사람 몫만 보인다
+			keep = {m + ("." + b.split(".")[-1] if p else "") for m, b, p in show}
+			for ob in col.objects:
+				if ob.type == "MESH" and ob.name not in keep:
+					ob.hide_viewport = True
+					ob.hide_render = True
+
+	# 리그 없는 메시 — 분류마다 glb 하나. 원점에 새 오브젝트를 세워 내보내고 지운다
+	tmp = new_collection("GLB_Export")
+	for folder in ("Building", "Nature", "Ground", "Prop", "Item", "Creature"):
+		obs = []
+		for name in by_folder[folder]:
+			ob = bpy.data.objects.new(name, meshes[name])
+			tmp.objects.link(ob)
+			obs.append(ob)
+		rig.export_static_glb(obs, os.path.join(glb_dir, "Env_%s.glb" % folder))
+		for ob in obs:
+			bpy.data.objects.remove(ob)
+	bpy.data.collections.remove(tmp)
 
 	cam = setup_render()
 	ground = bpy.data.materials.new("PreviewGround")
@@ -2433,8 +2477,10 @@ def main():
 	for r, col in sheet_cols:
 		render_sheet(cam, col, os.path.join(anim_dir, "poses_%s.jpg" % r.name), (2400, 2000), rot_deg=(84.0, 0.0, -90.0))
 	if "--no-video" not in sys.argv:
-		for r, arm, acts, col in armatures:
+		for r, arm, acts, col, show in armatures:
+			saved = arm.location.copy()
 			rig.render_reel(r, arm, acts, col, cam, os.path.join(anim_dir, r.name + ".mp4"))
+			arm.location = saved
 	for c in bpy.context.scene.collection.children:
 		c.hide_render = False
 	bpy.ops.wm.save_as_mainfile(filepath=blend_path, compress=True)
