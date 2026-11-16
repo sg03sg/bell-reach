@@ -483,7 +483,8 @@ void World::Generate(Chunk& chunk, int chunkX, int chunkY) const
 		return false;
 	};
 
-	const int treePercent = isWoods ? 30 : (isPlaza ? 10 : 7);
+	// 울타리 안만 센다(밖은 이미 수풀이다). 걸어 다니기 쉽도록 드문드문 — 가장자리 숲도 예전 30%에서 줄였다.
+	const int treePercent = isWoods ? 10 : (isPlaza ? 3 : 2);
 
 	for (int y = 0; y < n; ++y)
 	{
