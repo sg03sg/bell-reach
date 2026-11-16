@@ -13,6 +13,8 @@
 #include "ExploredMap.h"
 #include "Items.h"
 #include "LightGrid.h"
+#include "ModelData.h"
+#include "ModelRenderer.h"
 #include "Perks.h"
 #include "Professions.h"
 #include "Regions.h"
@@ -84,6 +86,13 @@ public:
 
 	// 고용한 모험가들(마을 사람 번호). 줄 선 차례대로다.
 	const std::vector<int>& Party() const { return m_Party; }
+
+	// 3D 모델 · 리그 · 애니메이션(./Models)과 그리는 쪽
+	const ModelLibrary& Models() const { return m_Models; }
+	ModelRenderer& ModelDrawer() { return m_ModelRenderer; }
+	// V — 3D 모델과 예전의 2D 그림을 오간다
+	void ToggleModels();
+	bool IsModelsOn() const { return m_ModelRenderer.Enabled(); }
 
 	// ═══ 액터들이 세계에 묻는 것 ═══════════════════════════════════
 	const World& GetWorld() const { return m_World; }
@@ -473,6 +482,11 @@ private:
 
 	// ── 파티 ──
 	std::vector<int> m_Party;
+
+	// ── 3D 모델 ──
+	ModelLibrary m_Models;
+	ModelRenderer m_ModelRenderer;
+	bool m_ModelsStarted = false;     // GL을 쓰는 준비는 처음 그릴 때 한다(그릴 곳이 있을 때)
 
 	// ── 지도 ──
 	// 구역마다 한 장. 밝혀 본 칸만 색이 있고 나머지는 투명하다(그 뒤의 검은 바탕이 보인다).

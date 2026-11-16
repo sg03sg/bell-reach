@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <iostream>
 #include <memory>
 #include <utility>
 
@@ -963,6 +964,12 @@ void Game::Initialize(int windowWidth, int windowHeight, unsigned int seed)
 	m_Random.seed(seed);
 	m_Light.Configure(kLightCell);
 
+	// 3D 모델. 셰이더처럼 실행 폴더의 ./Models에서 읽는다. 없거나 틀려도 게임은 그대로 돈다.
+	if (m_Models.Load("./Models"))
+	{
+		m_Models.Validate();
+	}
+
 	// 첫 종탑에서 열네 걸음 떨어진 곳에서 시작한다. 종탑이 선 줄의 십자길 위라
 	// 어느 씨앗에서도 걸을 수 있고, 연기 너머로 종탑과 그 앞의 종탑지기가 보인다.
 	// 종탑지기가 덤벼드는 거리보다 멀어서 먼저 강해질 여유가 있다.
@@ -1795,10 +1802,29 @@ void Game::Update(float deltaSeconds, const Input& input)
 	m_Light.Decay(deltaSeconds);
 }
 
+void Game::ToggleModels()
+{
+	if (!m_ModelRenderer.IsReady())
+	{
+		std::cout << "3D 모델을 쓸 수 없습니다(모델 파일이나 셰이더를 읽지 못했습니다).\n";
+		return;
+	}
+	m_ModelRenderer.SetEnabled(!m_ModelRenderer.IsEnabled());
+	std::cout << "3D 모델 " << (m_ModelRenderer.IsEnabled() ? "켜짐" : "꺼짐 (2D 그림)") << "\n";
+}
+
 void Game::Render(Renderer* renderer)
 {
+	// 모델을 GPU에 올리는 준비는 그릴 곳(컨텍스트와 렌더러)이 있는 지금 한 번 한다
+	if (!m_ModelsStarted)
+	{
+		m_ModelsStarted = true;
+		m_ModelRenderer.Initialize(renderer, &m_Models);
+	}
+
 	DrawContext context;
 	context.renderer = renderer;
+	context.models = &m_ModelRenderer;
 	context.game = this;
 	context.cameraX = m_CameraX;
 	context.cameraY = m_CameraY;
@@ -1806,11 +1832,16 @@ void Game::Render(Renderer* renderer)
 	context.windowWidth = m_WindowWidth;
 	context.windowHeight = m_WindowHeight;
 
-	// 땅 → 서 있는 것들 → 연무 → 날아다니는 것들. 같은 층 안에서는 발밑이 아래인 것이 앞이다.
+	// 땅 → 서 있는 것들 → 3D 모델 → 연무 → 날아다니는 것들.
+	//
+	// 2D로 그리는 것(땅 · 그림자 · 장식)이 먼저 나가고, 액터들이 쌓아 둔 3D 모델이 그 위에 한꺼번에
+	// 얹힌다. 모델끼리는 깊이로 가려지므로 쌓은 순서는 상관없다.
 	// 연무를 날아다니는 것들보다 먼저 까는 것은, 불씨와 스킬 효과가 안개를
 	// 뚫고 보여야 싸움이 읽히기 때문이다.
+	m_ModelRenderer.BeginFrame(m_CameraX, m_CameraY, m_WindowWidth, m_WindowHeight);
 	m_Scene.Draw(context, SceneGraph::MaskOf(Actor::Layer::Ground)
 	                    | SceneGraph::MaskOf(Actor::Layer::Object));
+	m_ModelRenderer.Flush(renderer);
 	DrawMist(renderer);
 	m_Scene.Draw(context, SceneGraph::MaskOf(Actor::Layer::Effect));
 }

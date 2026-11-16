@@ -41,6 +41,7 @@ enum class DrawTag
 	Pickup,
 	FloatText,
 	Skill,          // 동행자 스킬 효과와 장판
+	Model3D,        // 3D 모델 — 사람 · 집 · 나무 · 울타리 … 한꺼번에 그린 것
 
 	// 화면에 붙는 것
 	Hud,

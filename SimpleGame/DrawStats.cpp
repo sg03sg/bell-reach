@@ -27,6 +27,7 @@ const char* DrawTagName(DrawTag tag)
 	case DrawTag::Pickup:      return "보급품";
 	case DrawTag::FloatText:   return "뜬글자";
 	case DrawTag::Skill:       return "스킬";
+	case DrawTag::Model3D:     return "3D모델";
 	case DrawTag::Hud:         return "HUD";
 	case DrawTag::Minimap:     return "미니맵";
 	case DrawTag::Dialogue:    return "대화";
@@ -60,6 +61,7 @@ const char* DrawTagKey(DrawTag tag)
 	case DrawTag::Pickup:      return "pickup";
 	case DrawTag::FloatText:   return "floattext";
 	case DrawTag::Skill:       return "skill";
+	case DrawTag::Model3D:     return "model3d";
 	case DrawTag::Hud:         return "hud";
 	case DrawTag::Minimap:     return "minimap";
 	case DrawTag::Dialogue:    return "dialogue";

@@ -82,6 +82,7 @@ private:
 		GLuint framebuffer = 0;
 		GLuint texture = 0;
 		GLuint emissive = 0;    // 장면 버퍼에만 붙는 두 번째 출력
+		GLuint depth = 0;       // 장면 버퍼에만 붙는 깊이 — 3D 모델이 서로 가리려면 있어야 한다
 		int width = 0;
 		int height = 0;
 	};

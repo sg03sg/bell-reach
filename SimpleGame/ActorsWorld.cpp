@@ -154,6 +154,44 @@ void WallActor::OnDraw(const DrawContext& context) const
 	// 되찾은 마을이면 문 기둥에 불이 켜진다. 종탑 불빛 안에 있는가로 판단한다.
 	const bool lit = m_Wall.post && game->BeaconBrightness(WorldX(), WorldY()) > 0.3f;
 
+	if (context.models != NULL && context.models->Enabled())
+	{
+		ModelRenderer& models = *context.models;
+		const ModelLibrary& library = *models.Library();
+
+		// 어떤 조각인가. 돌 성벽의 문 기둥에는 굵은 모서리 기둥을 쓴다(문 기둥 모델은 나무 울타리의 것이다).
+		const char* kind = m_Wall.stone ? ((m_Wall.corner || m_Wall.post) ? "StoneCorner" : "Stone")
+		                                : (m_Wall.corner ? "FenceCorner" : (m_Wall.post ? "GatePost" : "Fence"));
+		const ModelAsset* body = m_Body.Get(models, [&]() { return library.WallMesh(kind); });
+		if (body != NULL)
+		{
+			if (models.IsVisible(WorldX(), WorldY(), 0.8f, 1.8f))
+			{
+				// 북 · 남쪽은 X로, 서 · 동쪽은 Z로 뻗는다. 기둥의 등은 마을 안쪽(모델의 +Z)을 보게 돌린다.
+				const float kPi = 3.14159265f;
+				const float yaw[4] = { 0.0f, kPi, kPi * 0.5f, -kPi * 0.5f };
+				const Mat4 place = models.ActorMatrix(WorldX(), WorldY(), yaw[m_Wall.side & 3], 1.0f);
+
+				ModelParams params;
+				params.shade = game->StructureShade(WorldX(), WorldY());
+				params.warmth = game->GlowAt(WorldX(), WorldY()) * 0.3f;
+				models.SubmitStatic(body, place, params);
+
+				if (lit && !m_Wall.stone)
+				{
+					const ModelAsset* lantern = m_Lantern.Get(models, [&]() { return library.WallMesh("GateLantern"); });
+					if (lantern != NULL)
+					{
+						ModelParams lamp = params;
+						lamp.emissiveScale = 0.85f + 0.15f * std::sin(context.time * 9.0f + WorldX() * 0.37f);
+						models.SubmitStatic(lantern, place, lamp);
+					}
+				}
+			}
+			return;
+		}
+	}
+
 	DrawWall(context.renderer, context.ToRenderX(WorldX()), context.ToRenderY(WorldY()), m_Wall,
 	         game->StructureShade(WorldX(), WorldY()),
 	         game->GlowAt(WorldX(), WorldY()) * 0.3f, lit, context.time);
@@ -169,8 +207,69 @@ HouseActor::HouseActor(const World::House& house)
 	            static_cast<float>((house.tileY + house.depth) * kTileSize));
 }
 
+// 3D 모델로 그린다. 그릴 수 없으면 false — 예전의 2D 그림으로 그려야 한다.
+bool HouseActor::DrawModel(const DrawContext& context) const
+{
+	if (context.models == NULL || !context.models->Enabled())
+	{
+		return false;
+	}
+	ModelRenderer& models = *context.models;
+	const ModelLibrary& library = *models.Library();
+
+	const ModelAsset* body = m_Body.Get(models, [&]()
+	{
+		return library.HouseMesh(m_House.width, m_House.depth, m_House.ruined);
+	});
+	if (body == NULL)
+	{
+		return false;
+	}
+
+	// 모델의 원점은 집이 차지한 칸들의 가운데다
+	const float tile = static_cast<float>(kTileSize);
+	const float centerX = m_House.tileX * tile + m_House.width * tile * 0.5f;
+	const float centerY = m_House.tileY * tile + m_House.depth * tile * 0.5f;
+	const float reach = std::max(m_House.width, m_House.depth) * 0.5f + 0.9f;
+	if (!models.IsVisible(centerX, centerY, reach, 3.8f))
+	{
+		return true;   // 화면 밖 — 그릴 것이 없다
+	}
+
+	const float frontY = WorldY() - tile * 0.5f;
+	const bool lived = context.game->BeaconBrightness(centerX, frontY) > 0.0f;
+
+	// 땅에 드리운 그림자(2D). 모델 아래에 깔린다.
+	const Color shadow = { 0.0f, 0.0f, 0.0f, 0.38f };
+	context.renderer->DrawEllipse(context.ToRenderX(centerX), context.ToRenderY(centerY),
+	                              m_House.width * tile * 0.62f, m_House.depth * tile * 0.55f,
+	                              shadow, 0.0f, 0.0f, 6.0f);
+
+	ModelParams params;
+	params.colors.roof = m_House.style;                    // 0 기와 · 1 청석 · 2 초가
+	params.colors.windowsLit = lived && !m_House.ruined;   // 되찾은 마을의 집에는 사람이 돌아와 창에 불이 켜진다
+	params.windowFlicker = 0.85f + 0.15f * std::sin(context.time * 2.3f + centerX * 0.1f);
+	params.shade = context.game->StructureShade(centerX, frontY);
+	params.warmth = context.game->GlowAt(centerX, frontY) * 0.3f;
+	models.SubmitStatic(body, models.ActorMatrix(centerX, centerY, 0.0f, 1.0f), params);
+
+	// 문은 따로 그린다. 앞벽 바깥면의 문 자리에 놓는다
+	const ModelAsset* door = m_Door.Get(models, [&]() { return library.DoorMesh(m_House.ruined); });
+	if (door != NULL)
+	{
+		const Vec3 offset = ModelLibrary::DoorOffset(m_House.width, m_House.depth, m_House.door);
+		models.SubmitStatic(door, models.ActorMatrix(centerX + offset.x * tile, centerY + offset.z * tile, 0.0f, 1.0f), params);
+	}
+	return true;
+}
+
 void HouseActor::OnDraw(const DrawContext& context) const
 {
+	if (DrawModel(context))
+	{
+		return;
+	}
+
 	const float left = WorldX();
 	const float bottom = WorldY();
 	const float frontX = left + m_House.width * kTileSize * 0.5f;
@@ -195,6 +294,35 @@ TreeActor::TreeActor(const World::Tree& tree)
 
 void TreeActor::OnDraw(const DrawContext& context) const
 {
+	if (context.models != NULL && context.models->Enabled())
+	{
+		ModelRenderer& models = *context.models;
+		const ModelLibrary& library = *models.Library();
+		const ModelAsset* asset = m_Model.Get(models, [&]()
+		{
+			return library.TreeMesh(m_Tree.kind, m_Tree.tileX, m_Tree.tileY);
+		});
+		if (asset != NULL)
+		{
+			// 좌표로 크기와 돌아선 방향을 정해 숲이 똑같아 보이지 않게 한다(2D 나무와 같은 해시)
+			const unsigned int hash = PropHash(m_Tree.tileX * 7 + 3, m_Tree.tileY * 13 + 1);
+			const float size = 0.85f + static_cast<float>(hash % 30u) / 100.0f;
+			if (models.IsVisible(WorldX(), WorldY(), asset->radius * size, asset->height * size))
+			{
+				const Color shadow = { 0.0f, 0.0f, 0.0f, 0.38f };
+				context.renderer->DrawEllipse(context.ToRenderX(WorldX()), context.ToRenderY(WorldY()),
+				                              13.0f * size, 4.5f * size, shadow, 0.0f, 0.0f, 3.0f);
+
+				ModelParams params;
+				params.shade = context.game->StructureShade(WorldX(), WorldY());
+				params.warmth = context.game->GlowAt(WorldX(), WorldY()) * 0.3f;
+				const float yaw = static_cast<float>((hash >> 8) % 628u) * 0.01f;
+				models.SubmitStatic(asset, models.ActorMatrix(WorldX(), WorldY(), yaw, size), params);
+			}
+			return;
+		}
+	}
+
 	DrawTree(context.renderer, context.ToRenderX(WorldX()), context.ToRenderY(WorldY()), m_Tree,
 	         context.game->StructureShade(WorldX(), WorldY()),
 	         context.game->GlowAt(WorldX(), WorldY()) * 0.3f, context.time);
@@ -219,6 +347,24 @@ void PropActor::OnDraw(const DrawContext& context) const
 
 	// 밝기 문턱을 막 넘긴 것은 희미하게, 충분히 밝으면 또렷하게.
 	const float reveal = std::min(1.0f, (brightness - kRevealAt) / 0.35f);
+
+	if (context.models != NULL && context.models->Enabled())
+	{
+		ModelRenderer& models = *context.models;
+		const ModelLibrary& library = *models.Library();
+		const ModelAsset* asset = m_Model.Get(models, [&]() { return library.WorldPropMesh(m_Prop.kind); });
+		if (asset != NULL)
+		{
+			if (models.IsVisible(WorldX(), WorldY(), asset->radius, asset->height))
+			{
+				ModelParams params;
+				params.shade = 0.45f + 0.55f * std::max(0.0f, reveal);   // 문턱을 막 넘었으면 어둑하게
+				models.SubmitStatic(asset, models.ActorMatrix(WorldX(), WorldY(), 0.0f, 1.0f), params);
+			}
+			return;
+		}
+	}
+
 	DrawProp(context.renderer, context.ToRenderX(WorldX()), context.ToRenderY(WorldY()),
 	         m_Prop, std::max(0.0f, reveal));
 }
@@ -232,10 +378,135 @@ TowerActor::TowerActor(int regionX, int regionY, float worldX, float worldY)
 	SetPosition(worldX, worldY);
 }
 
+// 종을 당기는 사람이 서는 자리와, 그 사람이 마주 보는 탑(모델의 앞면 바로 앞)
+namespace
+{
+	const float kKeeperAcross = 0.30f;   // 탑 가운데에서 오른쪽으로(타일). 종에서 내려온 밧줄 자리
+	const float kKeeperFront = 1.55f;    // 탑 가운데에서 앞(남쪽)으로(타일)
+}
+
+void TowerActor::OnUpdate(const ActorContext& context)
+{
+	// 울린 종탑에 남아 종을 당기는 사람. 서 있기만 해서 몸짓만 흘려 준다.
+	if (!m_Keeper.Ready())
+	{
+		m_Keeper.SetLook(context.game->Models(), "BellKeeper");
+	}
+	if (m_Keeper.Ready())
+	{
+		m_Keeper.Update(context.deltaSeconds, WorldX() + kKeeperAcross * kTileSize,
+		                WorldY() + kKeeperFront * kTileSize, true, WorldX(), WorldY());
+	}
+}
+
+// 3D 모델로 그린다. 그릴 수 없으면 false — 예전의 2D 그림으로 그려야 한다.
+bool TowerActor::DrawModel(const DrawContext& context, const Regions::Region& region) const
+{
+	if (context.models == NULL || !context.models->Enabled())
+	{
+		return false;
+	}
+	ModelRenderer& models = *context.models;
+	const ModelLibrary& library = *models.Library();
+	const std::vector<ModelLibrary::BellPart>& parts = library.BellParts();
+	if (parts.empty())
+	{
+		return false;
+	}
+	if (!models.IsVisible(WorldX(), WorldY(), 1.8f, 7.2f))
+	{
+		return true;
+	}
+
+	const float tile = static_cast<float>(kTileSize);
+	const bool ringing = context.game->IsRingingAt(m_RegionX, m_RegionY);
+	const float progress = context.game->RingProgress();
+
+	// 침묵한 종탑도 연기 너머로는 어렴풋이 보인다. 울린 종탑은 돌이 종의 불빛을 받아 따뜻하다.
+	ModelParams params;
+	params.shade = region.rung ? 1.0f : 0.55f;
+	params.warmth = region.rung ? 0.22f : 0.0f;
+	params.colors.windowsLit = region.rung;   // 울린 종루는 안이 불빛으로 차 있다
+	params.windowFlicker = 0.85f + 0.15f * std::sin(context.time * 2.3f);
+
+	DrawShadow(context.renderer, context.ToRenderX(WorldX()), context.ToRenderY(WorldY()), 42.0f, 0.4f);
+
+	for (size_t i = 0; i < parts.size() && i < 3; ++i)
+	{
+		const ModelMesh* mesh = parts[i].mesh;
+		const ModelAsset* asset = m_Parts[i].Get(models, [&]() { return mesh; });
+		if (asset == NULL)
+		{
+			continue;
+		}
+
+		// 종은 축에 매달려 좌우로 흔들린다. 당기는 중이면 당긴 만큼 크게. 울린 종은 멀리서도 보이게 빛난다.
+		const std::string& name = mesh->name;
+		const bool bell = name.size() >= 5 && name.compare(name.size() - 5, 5, "_Bell") == 0;
+		const float originX = WorldX() + parts[i].origin.x * tile;
+		const float originY = WorldY() + parts[i].origin.z * tile;
+		Mat4 place = models.ActorMatrix(originX, originY, 0.0f, 1.0f, parts[i].origin.y);
+
+		ModelParams partParams = params;
+		if (bell)
+		{
+			const float swing = ringing ? std::sin(context.time * 9.0f) * 0.35f * progress : 0.0f;
+			place = place * Mat4::RotationZ(swing);
+			partParams.glow = region.rung ? kGlowBell : 0.0f;
+		}
+		models.SubmitStatic(asset, place, partParams);
+	}
+
+	if (!region.rung)
+	{
+		// 까마귀 떼. 아직 침묵한 종탑의 표식이다. 처마 끝에 앉는다.
+		struct Perch { float x; float z; float yaw; };
+		const Perch perches[3] = { { -0.80f, 1.00f, 2.9f }, { 0.55f, 1.08f, -0.4f }, { -1.02f, -0.10f, -1.6f } };
+		const ModelAsset* crow = m_Crow.Get(models, [&]() { return library.FindMesh("Crt_Crow_Perched"); });
+		if (crow != NULL)
+		{
+			ModelParams crowParams;
+			crowParams.shade = params.shade;
+			for (int i = 0; i < 3; ++i)
+			{
+				models.SubmitStatic(crow, models.ActorMatrix(WorldX() + perches[i].x * tile,
+				                                             WorldY() + perches[i].z * tile,
+				                                             perches[i].yaw, 1.0f, 5.08f), crowParams);
+			}
+		}
+	}
+	else
+	{
+		// 종탑에 남아 종을 울리는 사람. 밧줄을 쥐고 탑을 마주 본다.
+		m_Keeper.Draw(models, WorldX() + kKeeperAcross * tile, WorldY() + kKeeperFront * tile, m_Keeper.MakeParams());
+	}
+
+	// 종을 당기는 중이면 탑 꼭대기 위로 불씨 눈금이 찬다(2D — 모델 위로 솟은 자리에)
+	if (ringing)
+	{
+		const float x = context.ToRenderX(WorldX());
+		const float y = context.ToRenderY(WorldY()) + models.ScreenHeight(6.95f) + 14.0f;
+		const int pips = 8;
+		const int filled = static_cast<int>(progress * pips + 0.5f);
+		for (int i = 0; i < pips; ++i)
+		{
+			const bool lit = i < filled;
+			context.renderer->DrawCircle(x - 28.0f + i * 8.0f, y, lit ? 3.0f : 2.2f,
+			                             lit ? Tint(kFlame) : Tint(kStoneDark, 0.8f),
+			                             lit ? kGlowGauge : 0.0f);
+		}
+	}
+	return true;
+}
+
 void TowerActor::OnDraw(const DrawContext& context) const
 {
 	// 구역의 상태는 Regions가 들고 있다. 울렸는지 매 프레임 물어본다.
 	const Regions::Region region = context.game->GetRegions().At(m_RegionX, m_RegionY);
+	if (DrawModel(context, region))
+	{
+		return;
+	}
 	DrawTower(context.renderer, context.ToRenderX(WorldX()), context.ToRenderY(WorldY()), region,
 	          context.game->RingProgress(), context.game->IsRingingAt(m_RegionX, m_RegionY),
 	          context.time);
@@ -276,12 +547,45 @@ void SleeperActor::OnUpdate(const ActorContext& context)
 	{
 		game->GetRegions().SetWarmth(m_RegionX, m_RegionY, warmth);
 	}
+
+	// 3D 몸짓. 생기가 돌아올수록 숨을 쉬고, 다 굳었으면 멈춰 있다. 플레이어 쪽을 본다.
+	if (!m_Model.Ready())
+	{
+		m_Model.SetLook(game->Models(), ModelKeys::ForPerk(Perks::Wrap(static_cast<int>(region.personSeed))));
+	}
+	if (m_Model.Ready())
+	{
+		m_Model.Update(context.deltaSeconds, WorldX(), WorldY(), true, game->PlayerX(), game->PlayerY(), warmth);
+	}
 }
 
 void SleeperActor::OnDraw(const DrawContext& context) const
 {
 	const Regions::Region region = context.game->GetRegions().At(m_RegionX, m_RegionY);
 	const float facing = (context.game->PlayerX() >= WorldX()) ? 1.0f : -1.0f;
+
+	// 3D 모델이 있으면 몸은 그것이 그린다. 굳은 만큼 색이 빠져 있다.
+	if (context.models != NULL && context.models->Enabled() && m_Model.Ready())
+	{
+		const float x = context.ToRenderX(WorldX());
+		const float y = context.ToRenderY(WorldY());
+		DrawShadow(context.renderer, x, y, 10.0f);
+
+		ModelParams params = m_Model.MakeParams();
+		params.colors.darkness = 1.0f - region.warmth;
+		if (m_Model.Draw(*context.models, WorldX(), WorldY(), params))
+		{
+			// 생기가 다 차면 머리 위에 불씨가 떠오른다. 말을 걸 수 있다는 뜻이다.
+			if (region.warmth >= 1.0f)
+			{
+				const float hover = y + context.models->ScreenHeight(1.5f * m_Model.Look()->scale)
+				                  + std::sin(context.time * 3.0f) * 1.5f;
+				context.renderer->DrawRoundRect(x, hover, 4.6f, 4.6f, 1.0f, Tint(kFlame), 0.7854f, kGlowSpark);
+				context.renderer->DrawCircle(x, hover, 1.2f, Tint(kFlameCore), kGlowSpark * 1.5f);
+			}
+			return;
+		}
+	}
 
 	// 말을 거는 동안에는 생기와 상관없이 일어서서 마주 본다.
 	DrawSleeper(context.renderer, context.ToRenderX(WorldX()), context.ToRenderY(WorldY()),
@@ -298,6 +602,23 @@ TorchActor::TorchActor(float worldX, float worldY)
 
 void TorchActor::OnDraw(const DrawContext& context) const
 {
+	if (context.models != NULL && context.models->Enabled())
+	{
+		ModelRenderer& models = *context.models;
+		const ModelLibrary& library = *models.Library();
+		const ModelAsset* asset = m_Model.Get(models, [&]() { return library.FindMesh("Prp_Torch"); });
+		if (asset != NULL)
+		{
+			if (models.IsVisible(WorldX(), WorldY(), asset->radius, asset->height))
+			{
+				ModelParams params;
+				params.emissiveScale = 0.85f + 0.15f * std::sin(context.time * 11.0f + m_Seed * 7.0f);
+				models.SubmitStatic(asset, models.ActorMatrix(WorldX(), WorldY(), 0.0f, 1.0f), params);
+			}
+			return;
+		}
+	}
+
 	DrawTorch(context.renderer, context.ToRenderX(WorldX()), context.ToRenderY(WorldY()),
 	          context.time, m_Seed);
 }
@@ -324,6 +645,29 @@ DecorActor::DecorActor(Decor kind, float worldX, float worldY, const float tint[
 
 void DecorActor::OnDraw(const DrawContext& context) const
 {
+	if (context.models != NULL && context.models->Enabled())
+	{
+		ModelRenderer& models = *context.models;
+		const ModelLibrary& library = *models.Library();
+		const ModelAsset* asset = m_Model.Get(models, [&]() { return library.DecorMesh(static_cast<int>(m_Kind)); });
+		if (asset != NULL)
+		{
+			if (models.IsVisible(WorldX(), WorldY(), asset->radius, asset->height))
+			{
+				ModelParams params;
+				params.colors.clothMainOverride = true;   // 간판 · 깃발 · 화분의 천은 그 사람의 빛깔
+				for (int k = 0; k < 3; ++k)
+				{
+					params.colors.clothMainRgb[k] = m_Tint[k];
+				}
+				params.shade = context.game->StructureShade(WorldX(), WorldY());
+				params.warmth = context.game->GlowAt(WorldX(), WorldY()) * 0.3f;
+				models.SubmitStatic(asset, models.ActorMatrix(WorldX(), WorldY(), 0.0f, 1.0f), params);
+			}
+			return;
+		}
+	}
+
 	DrawDecor(context.renderer, context.ToRenderX(WorldX()), context.ToRenderY(WorldY()), m_Kind, m_Tint,
 	          context.game->StructureShade(WorldX(), WorldY()),
 	          context.game->GlowAt(WorldX(), WorldY()) * 0.3f, context.time, m_Seed);
@@ -352,6 +696,29 @@ FireActor::FireActor(float worldX, float worldY, float radius)
 
 void FireActor::OnDraw(const DrawContext& context) const
 {
+	if (context.models != NULL && context.models->Enabled())
+	{
+		ModelRenderer& models = *context.models;
+		const ModelLibrary& library = *models.Library();
+		const ModelAsset* asset = m_Model.Get(models, [&]() { return library.FindMesh("Prp_Campfire"); });
+		if (asset != NULL)
+		{
+			if (models.IsVisible(WorldX(), WorldY(), asset->radius, asset->height))
+			{
+				// 불에 그은 땅(2D)과 일렁이는 불꽃
+				const Color scorch = { 0.0f, 0.0f, 0.0f, 0.45f };
+				context.renderer->DrawEllipse(context.ToRenderX(WorldX()), context.ToRenderY(WorldY()),
+				                              15.0f, 5.5f, scorch, 0.0f, 0.0f, 2.5f);
+
+				ModelParams params;
+				params.emissiveScale = 0.8f + 0.2f * std::sin(context.time * 10.0f + m_Seed * 5.0f)
+				                     + 0.1f * std::sin(context.time * 17.0f + m_Seed);
+				models.SubmitStatic(asset, models.ActorMatrix(WorldX(), WorldY(), 0.0f, 1.0f), params);
+			}
+			return;
+		}
+	}
+
 	DrawBonfire(context.renderer, context.ToRenderX(WorldX()), context.ToRenderY(WorldY()),
 	            context.time, m_Seed);
 }

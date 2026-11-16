@@ -41,7 +41,7 @@ endif
 
 .PHONY: all run release shot clean
 
-all: $(TARGET) $(BUILD)/Shaders $(BUILD)/Monitor
+all: $(TARGET) $(BUILD)/Shaders $(BUILD)/Monitor $(BUILD)/Models
 
 $(TARGET): $(OBJECTS) $(GLFW_LIB)
 	$(CXX) $(OBJECTS) $(LDFLAGS) -o $@
@@ -65,6 +65,13 @@ $(BUILD)/Monitor: $(wildcard $(SRC_DIR)/Monitor/*)
 	@rm -rf $(BUILD)/Monitor
 	@cp -R $(SRC_DIR)/Monitor $(BUILD)/Monitor
 	@touch $(BUILD)/Monitor
+
+# 3D 모델(OBJ · .anim · parts.txt …)도 ./Models에서 읽는다. 하위 폴더까지 통째로.
+$(BUILD)/Models: $(shell find $(SRC_DIR)/Models -type f 2>/dev/null)
+	@mkdir -p $(BUILD)
+	@rm -rf $(BUILD)/Models
+	@cp -R $(SRC_DIR)/Models $(BUILD)/Models
+	@touch $(BUILD)/Models
 
 $(BUILD):
 	@mkdir -p $(BUILD)

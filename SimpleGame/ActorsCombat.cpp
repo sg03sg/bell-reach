@@ -94,6 +94,22 @@ float EnemyActor::BodyCenterY() const
 
 void EnemyActor::OnUpdate(const ActorContext& context)
 {
+	Behave(context);
+
+	// 3D 몸짓. 플레이어를 향해 걸어오고, 서 있으면 플레이어를 노려본다.
+	if (!m_Model.Ready())
+	{
+		m_Model.SetLook(context.game->Models(), ModelKeys::ForEnemy(m_Data.kind));
+	}
+	if (m_Model.Ready() && context.player != NULL)
+	{
+		m_Model.Update(context.deltaSeconds, WorldX(), WorldY(), true,
+		               context.player->WorldX(), context.player->WorldY());
+	}
+}
+
+void EnemyActor::Behave(const ActorContext& context)
+{
 	const float deltaSeconds = context.deltaSeconds;
 
 	// 흩어지는 중이면 사라질 때까지 세기만 한다.
@@ -323,8 +339,36 @@ void EnemyActor::OnUpdate(const ActorContext& context)
 
 void EnemyActor::OnDraw(const DrawContext& context) const
 {
-	DrawEnemy(context.renderer, context.ToRenderX(WorldX()), context.ToRenderY(WorldY()),
-	          m_Data, m_Facing, context.time);
+	const float x = context.ToRenderX(WorldX());
+	const float y = context.ToRenderY(WorldY());
+
+	// 3D 모델이 있으면 몸은 그것이 그린다. 어둠의 눈은 붉게(그림자는 창백하게) 빛난다.
+	if (context.models != NULL && context.models->Enabled() && m_Model.Ready())
+	{
+		const float scale = m_Model.Look()->scale;
+		DrawEnemyExtras(context.renderer, x, y, m_Data, context.time,
+		                context.models->ScreenHeight(1.3f * scale));
+
+		// 쓰러지면 연기처럼 흩어진다 — 작아지며 사라진다
+		const float fade = (m_Data.dying > 0.0f) ? std::max(0.0f, 1.0f - m_Data.dying / 0.45f) : 1.0f;
+		const bool pale = (m_Data.kind == EnemyKind::Wraith);
+
+		ModelParams params = m_Model.MakeParams();
+		params.colors.eyeGlow = true;
+		for (int k = 0; k < 3; ++k)
+		{
+			params.colors.eyeRgb[k] = pale ? kEyePale[k] : kEyeRed[k];
+		}
+		params.colors.eyeIntensity = kGlowEye * ((IsWarden() && m_Data.engaged) ? 2.0f : 1.0f) * fade;
+		params.flash = std::min(1.0f, m_Data.hitFlash / 0.12f);   // 맞은 순간 하얗게
+
+		if (m_Model.Draw(*context.models, WorldX(), WorldY(), params, std::max(0.05f, fade)))
+		{
+			return;
+		}
+	}
+
+	DrawEnemy(context.renderer, x, y, m_Data, m_Facing, context.time);
 }
 
 void EnemyActor::TakeDamage(const ActorContext& context, float damage, float fromX, float fromY)

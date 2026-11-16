@@ -163,6 +163,10 @@
     <ClInclude Include="ExploredMap.h" />
     <ClInclude Include="Game.h" />
     <ClInclude Include="Items.h" />
+    <ClInclude Include="Math3D.h" />
+    <ClInclude Include="ModelData.h" />
+    <ClInclude Include="ModelRenderer.h" />
+    <ClInclude Include="CharacterModel.h" />
     <ClInclude Include="Input.h" />
     <ClInclude Include="LightGrid.h" />
     <ClInclude Include="Actor.h" />
@@ -217,6 +221,10 @@
     <ClCompile Include="InventoryUI.cpp" />
     <ClCompile Include="MapView.cpp" />
     <ClCompile Include="Party.cpp" />
+    <ClCompile Include="ModelLoader.cpp" />
+    <ClCompile Include="ModelPose.cpp" />
+    <ClCompile Include="ModelRenderer.cpp" />
+    <ClCompile Include="CharacterModel.cpp" />
     <ClCompile Include="Profiler.cpp" />
     <ClCompile Include="Progression.cpp" />
     <ClCompile Include="Regions.cpp" />
@@ -234,6 +242,8 @@
   <ItemGroup>
     <None Include="Shaders\SolidRect.fs" />
     <None Include="Shaders\SolidRect.vs" />
+    <None Include="Shaders\Model.fs" />
+    <None Include="Shaders\Model.vs" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

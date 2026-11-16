@@ -295,6 +295,12 @@ bool HandleToggleKey(unsigned char key)
 		std::cout << "연무 " << (g_Game.IsMistVisible() ? "켜짐" : "꺼짐") << "\n";
 		return true;
 	}
+	// 3D 모델과 예전의 2D 그림을 오간다. 같은 자리에서 바로 견줄 수 있게.
+	if (key == 'v')
+	{
+		g_Game.ToggleModels();
+		return true;
+	}
 	if (key == 't')
 	{
 		g_Post.settings.toneMapper = 1 - g_Post.settings.toneMapper;
@@ -346,6 +352,9 @@ int ToSpecialKey(int key)
 	case GLFW_KEY_RIGHT: return Input::kKeyRight;
 	case GLFW_KEY_UP:    return Input::kKeyUp;
 	case GLFW_KEY_DOWN:  return Input::kKeyDown;
+	case GLFW_KEY_LEFT_SHIFT:
+	case GLFW_KEY_RIGHT_SHIFT:
+		return Input::kKeyShift;
 	default:             return -1;
 	}
 }
@@ -557,6 +566,7 @@ int main(int argc, char **argv)
 		<< "   G               어둠 위의 연무 켜기/끄기\n"
 		<< "   B               모아 그리기 켜기/끄기 (성능 비교)\n"
 		<< "   P               후처리 켜기/끄기 (전후 비교)\n"
+		<< "   V               3D 모델 / 2D 그림 전환\n"
 		<< "   T               톤 매핑 전환 (어깨 곡선 / ACES)\n"
 		<< "   ESC             열린 창을 닫는다 · 없으면 끝낸다\n"
 		<< "\n  ── 한 바퀴 ──────────────────────────────\n"

@@ -192,6 +192,10 @@ namespace Art
 	void DrawCompanion(Renderer* r, float x, float y, float alive, float facing, bool walking, float time);
 	void DrawPlayer(Renderer* r, float x, float y, float oil, float facing, bool moving, float time);
 	void DrawEnemy(Renderer* r, float x, float y, const Enemy& enemy, float facing, float time);
+
+	// 3D 모델이 몸을 그릴 때 그 둘레에 얹는 2D 장식 — 그림자 · 종탑지기의 어둠과 까마귀 · 체력 막대.
+	// headHeight는 발밑에서 머리 위까지 화면에서 몇 픽셀인가(체력 막대를 얹을 자리)
+	void DrawEnemyExtras(Renderer* r, float x, float y, const Enemy& enemy, float time, float headHeight);
 	void DrawPickup(Renderer* r, float x, float y, const Pickup& pickup, float seed, float time);
 	void DrawEmber(Renderer* r, float x, float y, float velocityX, float velocityY);
 	void DrawOrb(Renderer* r, float x, float y, float seed, float time);

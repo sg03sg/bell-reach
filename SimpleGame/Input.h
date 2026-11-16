@@ -14,8 +14,8 @@ class Input
 public:
 	void OnKeyDown(unsigned char key);
 	void OnKeyUp(unsigned char key);
-	// 글자가 없는 키. 방향키만 쓴다.
-	enum SpecialKey { kKeyLeft = 0, kKeyRight, kKeyUp, kKeyDown, kSpecialKeys };
+	// 글자가 없는 키. 방향키와 Shift.
+	enum SpecialKey { kKeyLeft = 0, kKeyRight, kKeyUp, kKeyDown, kKeyShift, kSpecialKeys };
 
 	void OnSpecialKeyDown(int key);
 	void OnSpecialKeyUp(int key);
@@ -28,6 +28,9 @@ public:
 	bool MoveRight() const;
 	bool MoveUp() const;
 	bool MoveDown() const;
+
+	// Shift를 누르고 있는 동안 빨리 걷는다(지금은 디버깅용, 나중에 달리기로)
+	bool Sprint() const { return m_Special[kKeyShift]; }
 
 	// 말을 걸고, 종을 당긴다. 이 게임에서 사람과 관계를 맺는 유일한 키다.
 	bool Interact() const;

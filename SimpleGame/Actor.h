@@ -7,6 +7,7 @@
 
 class Game;
 class Input;
+class ModelRenderer;
 class PlayerActor;
 class Renderer;
 class SceneGraph;
@@ -26,6 +27,8 @@ struct ActorContext
 struct DrawContext
 {
 	Renderer* renderer = NULL;
+	// 3D 모델을 쌓는 곳. NULL이거나 꺼져 있으면(models->Enabled()) 예전의 2D 그림으로 그린다.
+	ModelRenderer* models = NULL;
 	const Game* game = NULL;
 	float cameraX = 0.0f;
 	float cameraY = 0.0f;

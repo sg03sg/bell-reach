@@ -8,6 +8,7 @@
 
 #include "Actor.h"
 #include "BehaviorTree.h"
+#include "CharacterModel.h"
 #include "Perks.h"
 #include "Professions.h"
 #include "Combat.h"
@@ -45,7 +46,11 @@ public:
 	explicit HouseActor(const World::House& house);
 	void OnDraw(const DrawContext& context) const override;
 private:
+	bool DrawModel(const DrawContext& context) const;
+
 	World::House m_House;
+	StaticModel m_Body;
+	StaticModel m_Door;
 };
 
 class TreeActor : public Actor
@@ -55,6 +60,7 @@ public:
 	void OnDraw(const DrawContext& context) const override;
 private:
 	World::Tree m_Tree;
+	StaticModel m_Model;
 };
 
 class WallActor : public Actor
@@ -64,6 +70,8 @@ public:
 	void OnDraw(const DrawContext& context) const override;
 private:
 	World::Wall m_Wall;
+	StaticModel m_Body;
+	StaticModel m_Lantern;
 };
 
 class PropActor : public Actor
@@ -73,6 +81,7 @@ public:
 	void OnDraw(const DrawContext& context) const override;
 private:
 	World::Prop m_Prop;
+	StaticModel m_Model;
 };
 
 // 종탑. 구역의 상태(울렸는가)는 Regions가 들고 있으므로 매 프레임 물어본다.
@@ -81,12 +90,20 @@ class TowerActor : public Actor
 public:
 	// 자리는 Game이 구역에서 계산해 넘긴다. 액터가 씨앗을 다시 들출 필요가 없다.
 	TowerActor(int regionX, int regionY, float worldX, float worldY);
+	void OnUpdate(const ActorContext& context) override;
 	void OnDraw(const DrawContext& context) const override;
 	int RegionX() const { return m_RegionX; }
 	int RegionY() const { return m_RegionY; }
 private:
+	bool DrawModel(const DrawContext& context, const Regions::Region& region) const;
+
 	int m_RegionX;
 	int m_RegionY;
+
+	// 3D: 탑 · 종 · 밧줄 · 지붕에 앉은 까마귀, 울린 종탑에 남아 종을 당기는 사람
+	StaticModel m_Parts[3];
+	StaticModel m_Crow;
+	CharacterModel m_Keeper;
 };
 
 // 굳어 있는 사람. 깨어나 따라나서면 스스로 사라지고 CompanionActor가 대신 선다.
@@ -99,6 +116,7 @@ public:
 private:
 	int m_RegionX;
 	int m_RegionY;
+	CharacterModel m_Model;
 };
 
 // 내려놓은 화톳불. 스스로 빛을 낸다.
@@ -111,6 +129,7 @@ public:
 private:
 	float m_Radius;
 	float m_Seed;
+	StaticModel m_Model;
 };
 
 // 상인에게 사서 세운 횃불. 꺼지지 않는다.
@@ -124,6 +143,7 @@ public:
 	bool GetLight(float& radius, bool& leavesTrail) const override;
 private:
 	float m_Seed;
+	StaticModel m_Model;
 };
 
 // 마을 사람이 제 집 둘레에 놓은 장식. 돈이 모일 때마다 하나씩 는다.
@@ -138,6 +158,7 @@ private:
 	Decor m_Kind;
 	float m_Tint[3];
 	unsigned int m_Seed;
+	StaticModel m_Model;
 };
 
 // ── 사람 ─────────────────────────────────────────────────────────
@@ -193,6 +214,7 @@ public:
 	bool TrailPoint(float lag, float& outX, float& outY) const;
 
 private:
+	void Behave(const ActorContext& context);   // 걷고 쏘고 기름이 닳는다. OnUpdate가 이것을 부른 뒤 3D 몸짓을 맞춘다
 	void Walk(const ActorContext& context);
 	void RecordTrail();
 	void Fire(const ActorContext& context);
@@ -209,6 +231,8 @@ private:
 
 	std::deque<PathPoint> m_Path;
 	float m_PathLength = 0.0f;
+
+	CharacterModel m_Model;
 };
 
 // 따라나선 사람. 길찾기를 하지 않고 플레이어의 자취를 밟는다.
@@ -236,6 +260,7 @@ public:
 	static float RecoverSeconds() { return 8.0f; }
 
 private:
+	void Behave(const ActorContext& context);   // 따라가고 싸운다. OnUpdate가 이것을 부른 뒤 3D 몸짓을 맞춘다
 	// 쓸 수 있으면 쓰고 true. 조건이 안 맞으면 아무것도 안 하고 false.
 	bool UseSkill(const ActorContext& context);
 
@@ -249,6 +274,8 @@ private:
 	float m_CastGlow = 0.0f;     // 막 썼을 때 몸이 잠깐 빛난다
 	float m_Facing = 1.0f;       // 스킬을 쓴 쪽을 본다
 	float m_FacingHold = 0.0f;   // 그쪽을 보고 있을 남은 시간
+
+	CharacterModel m_Model;
 };
 
 //
@@ -406,6 +433,7 @@ public:
 	void Surrender(const ActorContext& context);    // 훔친 돈을 내놓는다
 
 private:
+	void Behave(const ActorContext& context);   // 행동 트리를 돌린다. OnUpdate가 이것을 부른 뒤 3D 몸짓을 맞춘다
 	void BuildTree();
 	void SetErrand(Errand errand, float targetX, float targetY, int with = -1);
 	void FollowErrandTarget(const ActorContext& context);   // 움직이는 상대를 따라 목적지를 고친다
@@ -463,6 +491,8 @@ private:
 	float m_SkillTimer = 0.0f;   // 힐러의 치유 · 방패병의 도발
 	float m_CastGlow = 0.0f;     // 막 무언가를 했을 때 발밑이 빛난다
 	float m_FacingHold = 0.0f;   // 싸운 쪽을 보고 있을 남은 시간
+
+	CharacterModel m_Model;
 };
 
 //
@@ -614,6 +644,7 @@ public:
 	void AttachToGame(Game* game);
 
 private:
+	void Behave(const ActorContext& context);   // 다가가고 할퀸다. OnUpdate가 이것을 부른 뒤 3D 몸짓을 맞춘다
 	void Die(const ActorContext& context);
 	void DropLoot(const ActorContext& context);
 
@@ -623,6 +654,8 @@ private:
 	float m_Facing = 1.0f;
 	int m_TauntBy = -1;
 	float m_TauntTimer = 0.0f;
+
+	CharacterModel m_Model;
 };
 
 // 등불에서 날아간 불씨

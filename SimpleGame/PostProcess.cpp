@@ -110,6 +110,14 @@ bool PostProcess::CreateTarget(Target& target, int width, int height, bool withE
 		// 출력 버퍼 목록은 프레임버퍼마다 저장되므로 만들 때 한 번만 지정하면 된다.
 		const GLenum buffers[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
 		glDrawBuffers(2, buffers);
+
+		// 깊이. 읽을 일이 없으니 텍스처가 아니라 렌더버퍼로 둔다. 2D 그리기는 깊이 검사를 쓰지 않으므로
+		// 3D 모델을 그릴 때만 쓰이고, 다른 그리기에는 아무 영향이 없다.
+		glGenRenderbuffers(1, &target.depth);
+		glBindRenderbuffer(GL_RENDERBUFFER, target.depth);
+		glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, target.width, target.height);
+		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, target.depth);
+		glBindRenderbuffer(GL_RENDERBUFFER, 0);
 	}
 
 	const bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
@@ -131,6 +139,10 @@ void PostProcess::DestroyTarget(Target& target)
 	if (target.emissive != 0)
 	{
 		glDeleteTextures(1, &target.emissive);
+	}
+	if (target.depth != 0)
+	{
+		glDeleteRenderbuffers(1, &target.depth);
 	}
 	target = Target();
 }

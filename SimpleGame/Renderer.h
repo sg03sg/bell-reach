@@ -105,6 +105,15 @@ public:
 	// 다음 그리기부터 이 꼬리표로 센다. 장면 그래프가 액터마다 바꿔 준다.
 	void SetTag(DrawTag tag);
 
+	// 렌더러 밖에서 그린 것(3D 모델)도 같은 표에 센다. calls는 그린 횟수, instances는 그린 물체 수.
+	void AddDraws(DrawTag tag, int calls, int instances)
+	{
+		const int index = static_cast<int>(tag);
+		m_DrawCount += calls;
+		m_Sample.calls[index] += calls;
+		m_Sample.instances[index] += instances;
+	}
+
 	// 이번 프레임에 꼬리표별로 무엇이 몇 번 있었는가.
 	const DrawSample& Sample() const { return m_Sample; }
 	void ResetSample() { m_Sample.Clear(); }

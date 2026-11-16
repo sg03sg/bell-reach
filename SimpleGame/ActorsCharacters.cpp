@@ -20,6 +20,10 @@ namespace
 	const float kPlayerHalfSize = 9.0f;
 	const float kInvulnerableTime = 0.55f;
 
+	// Shift를 누르고 걸으면 이만큼 빨라진다. 지금은 맵을 빨리 오가려는 디버깅용이고,
+	// 값을 낮추면(1.5 안팎) 그대로 달리기가 된다.
+	const float kSprintScale = 3.0f;
+
 	const float kColorHurt[3] = { 1.00f, 0.36f, 0.30f };
 	const float kColorGold[3] = { 1.00f, 0.82f, 0.40f };
 }
@@ -83,7 +87,8 @@ void PlayerActor::Walk(const ActorContext& context)
 		return;
 	}
 
-	const float step = Progression::MoveSpeed(m_Combat.level) * context.deltaSeconds;
+	const float sprint = input.Sprint() ? kSprintScale : 1.0f;
+	const float step = Progression::MoveSpeed(m_Combat.level) * sprint * context.deltaSeconds;
 	const float dx = moveX / length * step;
 	const float dy = moveY / length * step;
 
@@ -272,6 +277,17 @@ void PlayerActor::Fire(const ActorContext& context)
 
 void PlayerActor::OnUpdate(const ActorContext& context)
 {
+	Behave(context);
+
+	// 3D 몸짓 — 움직인 만큼 걷고 뛴다. 걷는 것은 위에서 끝났으니 그 자리를 지켜본다.
+	if (m_Model.SetLook(context.game->Models(), "Player"))
+	{
+		m_Model.Update(context.deltaSeconds, WorldX(), WorldY());
+	}
+}
+
+void PlayerActor::Behave(const ActorContext& context)
+{
 	const float deltaSeconds = context.deltaSeconds;
 
 	// 되찾은 사람들이 주는 보정을 이번 프레임 값으로 맞춘다.
@@ -314,8 +330,22 @@ void PlayerActor::OnUpdate(const ActorContext& context)
 
 void PlayerActor::OnDraw(const DrawContext& context) const
 {
-	DrawPlayer(context.renderer, context.ToRenderX(WorldX()), context.ToRenderY(WorldY()),
-	           m_Oil, m_Facing, m_Moving, context.time);
+	// 3D 모델이 있으면 몸은 그것이 그린다. 그림자와 아래의 장식은 2D 그대로다.
+	bool drawn3D = false;
+	if (context.models != NULL && context.models->Enabled() && m_Model.Ready())
+	{
+		DrawShadow(context.renderer, context.ToRenderX(WorldX()), context.ToRenderY(WorldY()), 10.0f);
+
+		ModelParams params = m_Model.MakeParams();
+		// 등불의 유리는 기름이 줄면 함께 약해진다. 꺼지면 빛나지 않는다.
+		params.emissiveScale = (m_Oil > 0.0f) ? 0.35f + 0.65f * m_Oil : 0.0f;
+		drawn3D = m_Model.Draw(*context.models, WorldX(), WorldY(), params);
+	}
+	if (!drawn3D)
+	{
+		DrawPlayer(context.renderer, context.ToRenderX(WorldX()), context.ToRenderY(WorldY()),
+		           m_Oil, m_Facing, m_Moving, context.time);
+	}
 
 	// 수도승의 기도가 씌운 보호막. 꺼질 무렵엔 깜빡인다.
 	if (m_Combat.shield > 0.0f)
@@ -443,6 +473,17 @@ CompanionActor::CompanionActor(float worldX, float worldY, int regionX, int regi
 
 void CompanionActor::OnUpdate(const ActorContext& context)
 {
+	Behave(context);
+
+	// 3D 몸짓. 완전히 굳으면 몸짓도 멈춘다
+	if (m_Model.SetLook(context.game->Models(), ModelKeys::ForPerk(m_Profession)))
+	{
+		m_Model.Update(context.deltaSeconds, WorldX(), WorldY(), false, 0.0f, 0.0f, IsFrozenAgain() ? 0.0f : 1.0f);
+	}
+}
+
+void CompanionActor::Behave(const ActorContext& context)
+{
 	PlayerActor* player = context.player;
 	if (player == NULL)
 	{
@@ -524,6 +565,18 @@ void CompanionActor::OnDraw(const DrawContext& context) const
 		const float* tint = Skills::At(m_Profession).tint;
 		const Color glow = { tint[0], tint[1], tint[2], 0.45f * m_CastGlow };
 		context.renderer->DrawEllipse(x, y, 20.0f, 8.0f, glow, 0.0f, 1.4f * m_CastGlow, 5.0f);
+	}
+
+	// 3D 모델이 있으면 그것이 그린다. 어둠에 잠식될수록 색이 빠진다.
+	if (context.models != NULL && context.models->Enabled() && m_Model.Ready())
+	{
+		DrawShadow(context.renderer, x, y, 10.0f);
+		ModelParams params = m_Model.MakeParams();
+		params.colors.darkness = m_Darkness;
+		if (m_Model.Draw(*context.models, WorldX(), WorldY(), params))
+		{
+			return;
+		}
 	}
 
 	DrawCompanion(context.renderer, x, y, 1.0f - m_Darkness, facing, m_Walking, context.time);
@@ -1958,6 +2011,37 @@ void VillagerActor::FollowErrandTarget(const ActorContext& context)
 
 void VillagerActor::OnUpdate(const ActorContext& context)
 {
+	Behave(context);
+
+	// 3D 몸짓. 어떤 사람인지는 한 번만 정한다.
+	if (!m_Model.Ready())
+	{
+		m_Model.SetLook(context.game->Models(), ModelKeys::ForVillager(m_Profession, m_Calling, m_PerkIndex, m_Look));
+	}
+	if (m_Model.Ready())
+	{
+		// 서 있을 때 누구를 볼까 — 가까이 온 플레이어, 아니면 노리는 어둠. 걸을 때는 가는 쪽을 본다.
+		bool focus = false;
+		float focusX = 0.0f;
+		float focusY = 0.0f;
+		if (!m_Hired && (HasGrudge() || m_Board.playerDistance < kNoticeRange))
+		{
+			focus = true;
+			focusX = context.player->WorldX();
+			focusY = context.player->WorldY();
+		}
+		else if (m_Board.foe != NULL)
+		{
+			focus = true;
+			focusX = m_Board.foeX;
+			focusY = m_Board.foeY;
+		}
+		m_Model.Update(context.deltaSeconds, WorldX(), WorldY(), focus, focusX, focusY);
+	}
+}
+
+void VillagerActor::Behave(const ActorContext& context)
+{
 	const float deltaSeconds = context.deltaSeconds;
 	const float beforeX = WorldX();
 	const float beforeY = WorldY();
@@ -2120,144 +2204,177 @@ void VillagerActor::OnDraw(const DrawContext& context) const
 		r->DrawEllipse(x, y, 15.0f, 5.5f, ring, 0.0f, 0.5f + 0.6f * m_CastGlow, 1.5f);
 	}
 
-	FigureLook look;
-	look.body = Tint(adventurer ? calling.tint : info.tint, shade);
-	look.skin = Tint(kLiving, shade);
-	look.hair = Tint(kHair, shade);
-	look.hooded = (m_Profession == Profession::Hunter || m_Profession == Profession::Informant)
-	           || (m_Profession == Profession::Commoner && (m_Look % 3u) == 0u);
-	look.posture = 1.0f;
-	look.facing = m_Facing;
-	look.bob = m_Walking ? std::sin(m_Bob) * 1.6f : std::sin(m_Bob) * 0.4f;
-
-	if (m_Profession == Profession::Guard)
+	// 3D 모델이 있으면 몸은 그것이 그린다. 직업의 옷 · 무기 · 방패 · 가방이 모델에 이미 들어 있다.
+	// 그림자 · 고리 · 체력 · 느낌표는 2D 그대로다.
+	bool drawn3D = false;
+	if (context.models != NULL && context.models->Enabled() && m_Model.Ready())
 	{
-		look.hair = Tint(kSteel, shade * 0.9f);   // 투구
-	}
+		ModelParams params = m_Model.MakeParams();
+		params.shade = shade;
 
-	// 되찾아 온 사람은 제 일의 빛깔을 걸친다. 누가 돌아왔는지 한눈에 보이도록.
-	if (m_PerkIndex >= 0)
-	{
-		const float* cloth = (m_PerkIndex % 2 == 0) ? kCloak : kHood;
-		look.body = Tint(cloth, shade * 1.1f);
-		look.hooded = true;
-	}
-
-	// 원한을 품으면 옷빛이 붉게 물든다. 누가 화가 났는지 멀리서도 보이도록.
-	if (angry)
-	{
-		look.body = Color{ Mix(look.body.r, kAngerRed[0] * shade, 0.55f),
-		                   Mix(look.body.g, kAngerRed[1] * shade, 0.55f),
-		                   Mix(look.body.b, kAngerRed[2] * shade, 0.55f), 1.0f };
-	}
-
-	if (m_Profession == Profession::Knight
-	    || (adventurer && (m_Calling == Calling::Guardian || m_Calling == Calling::Warrior)))
-	{
-		look.hair = Tint(kSteel, shade * 1.05f);   // 투구
-	}
-	if (adventurer && m_Calling == Calling::Healer)
-	{
-		look.hooded = true;
-		look.hair = Tint(kStone, shade * 2.1f);    // 흰 두건
-	}
-
-	// 이사 가는 사람은 등에 짐을 진다
-	const bool moving = (m_Trip >= 0 && !m_Escort && m_Profession != Profession::Courier);
-	if (moving)
-	{
-		r->DrawRoundRect(x - m_Facing * 7.0f, y + 22.0f, 11.0f, 13.0f, 3.0f, Tint(kWood, shade));
-	}
-
-	// 궁수는 등에 화살통을 멘다(몸보다 먼저 그려 뒤에 보이게)
-	if (adventurer && m_Calling == Calling::Archer)
-	{
-		r->DrawRoundRect(x - m_Facing * 6.0f, y + 20.0f, 5.0f, 13.0f, 2.0f, Tint(kWoodDark, shade * 1.2f),
-		                 m_Facing * 0.35f);
-		r->DrawSegment(x - m_Facing * 7.5f, y + 26.0f, x - m_Facing * 9.5f, y + 31.0f, 1.2f, Tint(kHair, shade * 1.4f));
-		r->DrawSegment(x - m_Facing * 5.0f, y + 26.5f, x - m_Facing * 6.0f, y + 32.0f, 1.2f, Tint(kHair, shade * 1.4f));
-	}
-
-	float handX = x;
-	float handY = y;
-	DrawFigure(r, x, y, look, &handX, &handY);
-
-	if (adventurer)
-	{
-		const float f = m_Facing;
-		switch (m_Calling)
+		// 원한을 품으면 옷빛이 붉게 물든다
+		if (angry)
 		{
-		case Calling::Warrior:
-			// 손에 든 긴 칼
-			r->DrawSegment(handX, handY, handX + f * 6.0f, handY + 20.0f, 2.6f, Tint(kSteel, shade * 1.25f));
-			r->DrawSegment(handX - f * 3.0f, handY + 3.0f, handX + f * 3.5f, handY + 1.5f, 2.0f, Tint(kGold, shade));
-			break;
-
-		case Calling::Guardian:
-			// 앞에 든 큰 방패
-			r->DrawRoundRect(x + f * 9.0f, y + 15.0f, 10.0f, 16.0f, 3.0f, Tint(kSteel, shade * 0.95f));
-			r->DrawRoundRect(x + f * 9.0f, y + 15.0f, 6.0f, 12.0f, 2.0f, Tint(calling.tint, shade * 1.1f));
-			r->DrawCircle(x + f * 9.0f, y + 15.5f, 1.6f, Tint(kGold, shade));
-			break;
-
-		case Calling::Archer:
-		{
-			// 손에 쥔 활 — 앞으로 휜 활대와 곧은 시위
-			const float bowX = handX + f * 2.0f;
-			const float bowY = handY + 6.0f;
-			float prevX = bowX;
-			float prevY = bowY - 11.0f;
-			for (int i = 1; i <= 6; ++i)
+			if (const PaletteColor* cloth = context.game->Models().Palette(PaletteKind::Cloth, m_Model.Look()->clothMain))
 			{
-				const float t = static_cast<float>(i) / 6.0f;
-				const float px = bowX + f * std::sin(t * 3.14159265f) * 5.5f;
-				const float py = bowY - 11.0f + 22.0f * t;
-				r->DrawSegment(prevX, prevY, px, py, 1.8f, Tint(kWood, shade * 1.2f));
-				prevX = px;
-				prevY = py;
+				params.colors.clothMainOverride = true;
+				for (int k = 0; k < 3; ++k)
+				{
+					params.colors.clothMainRgb[k] = Mix(cloth->rgb[k], kAngerRed[k], 0.55f);
+				}
 			}
-			r->DrawSegment(bowX, bowY - 11.0f, bowX, bowY + 11.0f, 0.8f, Tint(kStone, shade * 2.0f));
-			break;
 		}
 
-		case Calling::Healer:
+		// 힐러와 마법사의 지팡이 끝은 숨 쉬듯 일렁이고, 스킬을 쓴 순간 번쩍인다
+		if (adventurer && (m_Calling == Calling::Healer || m_Calling == Calling::Mage))
 		{
-			// 끝이 빛나는 지팡이
-			const float topY = handY + 22.0f;
-			r->DrawSegment(handX, handY - 9.0f, handX, topY, 1.8f, Tint(kWood, shade * 1.2f));
-			const float glow = 0.6f + 0.4f * std::sin(context.time * 3.0f) + m_CastGlow;
-			r->DrawCircle(handX, topY + 2.0f, 3.2f, Tint(calling.tint, 1.15f), 0.8f * glow);
-			break;
+			params.emissiveScale = 0.75f + 0.25f * std::sin(context.time * 3.0f) + m_CastGlow;
 		}
 
-		case Calling::Mage:
-		{
-			// 뾰족 모자와 보랏빛 구슬 지팡이
-			r->DrawTriangle(x - f * 0.5f, y + 37.0f + look.bob, 15.0f, 14.0f, Tint(calling.tint, shade * 0.8f), -f * 0.18f);
-			r->DrawRoundRect(x, y + 31.0f + look.bob, 16.0f, 2.6f, 1.2f, Tint(calling.tint, shade * 0.7f));
-			const float topY = handY + 20.0f;
-			r->DrawSegment(handX, handY - 8.0f, handX, topY, 1.8f, Tint(kWoodDark, shade * 1.3f));
-			const float pulse = 0.6f + 0.4f * std::sin(context.time * 4.0f) + m_CastGlow;
-			const float orb[3] = { 0.78f, 0.56f, 1.0f };
-			r->DrawCircle(handX, topY + 2.5f, 3.4f, Tint(orb, 1.0f), 1.0f * pulse);
-			break;
-		}
-
-		default:
-			break;
-		}
+		drawn3D = m_Model.Draw(*context.models, WorldX(), WorldY(), params);
 	}
 
-	// 기사(와 갈래 없는 모험가)는 칼을 찬다, 전령은 편지 가방을 멘다
-	if (m_Profession == Profession::Knight || (m_Profession == Profession::Adventurer && !adventurer))
+	if (!drawn3D)
 	{
-		r->DrawSegment(x + m_Facing * 7.0f, y + 6.0f, x + m_Facing * 9.0f, y + 22.0f, 2.2f,
-		               Tint(kSteel, shade * 1.2f));
-	}
-	else if (m_Profession == Profession::Courier)
-	{
-		r->DrawRoundRect(x - m_Facing * 5.0f, y + 12.0f, 9.0f, 7.0f, 1.5f, Tint(kWood, shade * 1.15f));
-		r->DrawRoundRect(x - m_Facing * 5.0f, y + 12.5f, 5.0f, 2.0f, 0.5f, Tint(kStone, shade * 2.0f));
+		FigureLook look;
+		look.body = Tint(adventurer ? calling.tint : info.tint, shade);
+		look.skin = Tint(kLiving, shade);
+		look.hair = Tint(kHair, shade);
+		look.hooded = (m_Profession == Profession::Hunter || m_Profession == Profession::Informant)
+		           || (m_Profession == Profession::Commoner && (m_Look % 3u) == 0u);
+		look.posture = 1.0f;
+		look.facing = m_Facing;
+		look.bob = m_Walking ? std::sin(m_Bob) * 1.6f : std::sin(m_Bob) * 0.4f;
+
+		if (m_Profession == Profession::Guard)
+		{
+			look.hair = Tint(kSteel, shade * 0.9f);   // 투구
+		}
+
+		// 되찾아 온 사람은 제 일의 빛깔을 걸친다. 누가 돌아왔는지 한눈에 보이도록.
+		if (m_PerkIndex >= 0)
+		{
+			const float* cloth = (m_PerkIndex % 2 == 0) ? kCloak : kHood;
+			look.body = Tint(cloth, shade * 1.1f);
+			look.hooded = true;
+		}
+
+		// 원한을 품으면 옷빛이 붉게 물든다. 누가 화가 났는지 멀리서도 보이도록.
+		if (angry)
+		{
+			look.body = Color{ Mix(look.body.r, kAngerRed[0] * shade, 0.55f),
+			                   Mix(look.body.g, kAngerRed[1] * shade, 0.55f),
+			                   Mix(look.body.b, kAngerRed[2] * shade, 0.55f), 1.0f };
+		}
+
+		if (m_Profession == Profession::Knight
+		    || (adventurer && (m_Calling == Calling::Guardian || m_Calling == Calling::Warrior)))
+		{
+			look.hair = Tint(kSteel, shade * 1.05f);   // 투구
+		}
+		if (adventurer && m_Calling == Calling::Healer)
+		{
+			look.hooded = true;
+			look.hair = Tint(kStone, shade * 2.1f);    // 흰 두건
+		}
+
+		// 이사 가는 사람은 등에 짐을 진다
+		const bool moving = (m_Trip >= 0 && !m_Escort && m_Profession != Profession::Courier);
+		if (moving)
+		{
+			r->DrawRoundRect(x - m_Facing * 7.0f, y + 22.0f, 11.0f, 13.0f, 3.0f, Tint(kWood, shade));
+		}
+
+		// 궁수는 등에 화살통을 멘다(몸보다 먼저 그려 뒤에 보이게)
+		if (adventurer && m_Calling == Calling::Archer)
+		{
+			r->DrawRoundRect(x - m_Facing * 6.0f, y + 20.0f, 5.0f, 13.0f, 2.0f, Tint(kWoodDark, shade * 1.2f),
+			                 m_Facing * 0.35f);
+			r->DrawSegment(x - m_Facing * 7.5f, y + 26.0f, x - m_Facing * 9.5f, y + 31.0f, 1.2f, Tint(kHair, shade * 1.4f));
+			r->DrawSegment(x - m_Facing * 5.0f, y + 26.5f, x - m_Facing * 6.0f, y + 32.0f, 1.2f, Tint(kHair, shade * 1.4f));
+		}
+
+		float handX = x;
+		float handY = y;
+		DrawFigure(r, x, y, look, &handX, &handY);
+
+		if (adventurer)
+		{
+			const float f = m_Facing;
+			switch (m_Calling)
+			{
+			case Calling::Warrior:
+				// 손에 든 긴 칼
+				r->DrawSegment(handX, handY, handX + f * 6.0f, handY + 20.0f, 2.6f, Tint(kSteel, shade * 1.25f));
+				r->DrawSegment(handX - f * 3.0f, handY + 3.0f, handX + f * 3.5f, handY + 1.5f, 2.0f, Tint(kGold, shade));
+				break;
+
+			case Calling::Guardian:
+				// 앞에 든 큰 방패
+				r->DrawRoundRect(x + f * 9.0f, y + 15.0f, 10.0f, 16.0f, 3.0f, Tint(kSteel, shade * 0.95f));
+				r->DrawRoundRect(x + f * 9.0f, y + 15.0f, 6.0f, 12.0f, 2.0f, Tint(calling.tint, shade * 1.1f));
+				r->DrawCircle(x + f * 9.0f, y + 15.5f, 1.6f, Tint(kGold, shade));
+				break;
+
+			case Calling::Archer:
+			{
+				// 손에 쥔 활 — 앞으로 휜 활대와 곧은 시위
+				const float bowX = handX + f * 2.0f;
+				const float bowY = handY + 6.0f;
+				float prevX = bowX;
+				float prevY = bowY - 11.0f;
+				for (int i = 1; i <= 6; ++i)
+				{
+					const float t = static_cast<float>(i) / 6.0f;
+					const float px = bowX + f * std::sin(t * 3.14159265f) * 5.5f;
+					const float py = bowY - 11.0f + 22.0f * t;
+					r->DrawSegment(prevX, prevY, px, py, 1.8f, Tint(kWood, shade * 1.2f));
+					prevX = px;
+					prevY = py;
+				}
+				r->DrawSegment(bowX, bowY - 11.0f, bowX, bowY + 11.0f, 0.8f, Tint(kStone, shade * 2.0f));
+				break;
+			}
+
+			case Calling::Healer:
+			{
+				// 끝이 빛나는 지팡이
+				const float topY = handY + 22.0f;
+				r->DrawSegment(handX, handY - 9.0f, handX, topY, 1.8f, Tint(kWood, shade * 1.2f));
+				const float glow = 0.6f + 0.4f * std::sin(context.time * 3.0f) + m_CastGlow;
+				r->DrawCircle(handX, topY + 2.0f, 3.2f, Tint(calling.tint, 1.15f), 0.8f * glow);
+				break;
+			}
+
+			case Calling::Mage:
+			{
+				// 뾰족 모자와 보랏빛 구슬 지팡이
+				r->DrawTriangle(x - f * 0.5f, y + 37.0f + look.bob, 15.0f, 14.0f, Tint(calling.tint, shade * 0.8f), -f * 0.18f);
+				r->DrawRoundRect(x, y + 31.0f + look.bob, 16.0f, 2.6f, 1.2f, Tint(calling.tint, shade * 0.7f));
+				const float topY = handY + 20.0f;
+				r->DrawSegment(handX, handY - 8.0f, handX, topY, 1.8f, Tint(kWoodDark, shade * 1.3f));
+				const float pulse = 0.6f + 0.4f * std::sin(context.time * 4.0f) + m_CastGlow;
+				const float orb[3] = { 0.78f, 0.56f, 1.0f };
+				r->DrawCircle(handX, topY + 2.5f, 3.4f, Tint(orb, 1.0f), 1.0f * pulse);
+				break;
+			}
+
+			default:
+				break;
+			}
+		}
+
+		// 기사(와 갈래 없는 모험가)는 칼을 찬다, 전령은 편지 가방을 멘다
+		if (m_Profession == Profession::Knight || (m_Profession == Profession::Adventurer && !adventurer))
+		{
+			r->DrawSegment(x + m_Facing * 7.0f, y + 6.0f, x + m_Facing * 9.0f, y + 22.0f, 2.2f,
+			               Tint(kSteel, shade * 1.2f));
+		}
+		else if (m_Profession == Profession::Courier)
+		{
+			r->DrawRoundRect(x - m_Facing * 5.0f, y + 12.0f, 9.0f, 7.0f, 1.5f, Tint(kWood, shade * 1.15f));
+			r->DrawRoundRect(x - m_Facing * 5.0f, y + 12.5f, 5.0f, 2.0f, 0.5f, Tint(kStone, shade * 2.0f));
+		}
 	}
 
 	const float bob = std::sin(context.time * 6.0f) * 1.5f;

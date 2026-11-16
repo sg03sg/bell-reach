@@ -1210,6 +1210,53 @@ namespace Art
 		}
 	}
 
+	void DrawEnemyExtras(Renderer* r, float x, float y, const Enemy& enemy, float time, float headHeight)
+	{
+		const float fade = (enemy.dying > 0.0f) ? std::max(0.0f, 1.0f - enemy.dying / 0.45f) : 1.0f;
+		const Color shadow = { 0.0f, 0.0f, 0.0f, 0.35f * fade };
+
+		switch (enemy.kind)
+		{
+		case EnemyKind::Wraith:
+			r->DrawEllipse(x, y, 10.0f, 3.5f, shadow, 0.0f, 0.0f, 2.5f);
+			break;
+
+		case EnemyKind::Husk:
+			r->DrawEllipse(x, y, 11.0f, 4.0f, shadow, 0.0f, 0.0f, 2.5f);
+			break;
+
+		case EnemyKind::Warden:
+		{
+			// 종탑지기 — 몸 둘레에 번지는 어둠, 그리고 곁을 맴도는 까마귀
+			const float engaged = enemy.engaged ? 1.0f : 0.0f;
+			const Color aura = { 0.06f, 0.02f, 0.09f, (0.28f + 0.18f * engaged) * fade };
+			r->DrawEllipse(x, y, 30.0f, 9.0f, shadow, 0.0f, 0.0f, 4.0f);
+			r->DrawCircle(x, y + 40.0f, 46.0f, aura, 0.0f, 16.0f);
+
+			for (int k = 0; k < 2; ++k)
+			{
+				const float angle = time * 1.4f + enemy.phase + k * 3.14159f;
+				DrawCrow(r, x + std::cos(angle) * 40.0f, y + headHeight + 14.0f + std::sin(angle) * 10.0f,
+				         std::sin(angle) > 0.0f ? -1.0f : 1.0f, time, enemy.phase + k);
+			}
+			break;
+		}
+		}
+
+		// 상처 입은 적만 머리 위에 체력을 보인다. 종탑지기는 화면 위쪽의 큰 막대로 보인다.
+		if (enemy.kind != EnemyKind::Warden && enemy.dying == 0.0f && enemy.health < enemy.maxHealth)
+		{
+			const float barY = y + headHeight + 6.0f;
+			const float ratio = std::max(0.0f, enemy.health / enemy.maxHealth);
+			const Color back = { 0.0f, 0.0f, 0.0f, 0.7f };
+			r->DrawRoundRect(x, barY, 26.0f, 4.5f, 2.0f, back);
+			if (ratio > 0.0f)
+			{
+				r->DrawRoundRect(x - 12.0f * (1.0f - ratio), barY, 24.0f * ratio, 2.5f, 1.2f, Tint(kEyeRed, 0.9f));
+			}
+		}
+	}
+
 	// 떨어진 물건 하나. 종류마다 모양과 빛깔이 다르다.
 	void DrawPickup(Renderer* r, float x, float y, const Pickup& pickup, float seed, float time)
 	{
