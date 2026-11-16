@@ -51,6 +51,9 @@
 | `Prp_` | `Prop/` | `Prp_Barrel`, `Prp_Campfire`, `Prp_Gravestone_A` |
 | `Itm_` | `Item/` | `Itm_HealPack`, `Itm_SoulStone` |
 | `Crt_` | `Creature/` | `Crt_Crow_Perched`, `Crt_Crow_Flying` |
+| `Fx_` | `Effect/` | 발사체 `Fx_Ember`, `Fx_Arrow`, `Fx_Fireball` … · 효과 `Fx_Ring`, `Fx_Slash`, `Fx_Puff_Smoke` … |
+| `Pku_` | `Pickup/` | 떨어진 보급품 `Pku_Soul`, `Pku_Heal`, `Pku_Weapon`, `Pku_Magnet`, `Pku_Gold` |
+| `Ui_` | `Marker/` | 머리 위 표식 `Ui_HealthBar_Back`, `Ui_HealthBar_Fill`, `Ui_Exclaim`, `Ui_Purse`, `Ui_TalkSpark` |
 
 `_R` / `_L`은 **캐릭터 자신의** 오른쪽 / 왼쪽이다.
 
@@ -226,9 +229,23 @@ qx qy qz qw  tx ty tz              # 뼈 순서대로 한 줄씩 — 국소 회�
 | `World::kProp…` | `[worldprop]` | 잔해 · 보급품 · 나무통 |
 | `Decor` | `[decor]` | `Cloth_Main`에 그 사람의 직업 빛깔 |
 | `ItemKind` | `[item]` | |
+| 깊은 숲 칸의 수관 | `[canopy]` | `Nat_Canopy_A/B/C` — 칸마다 하나, 2D와 같은 두 겹 침엽수(삼각형 52~62개) |
 
 장식용(배치 코드가 아직 없는 것): 덤불 · 꽃 · 갈대 · 버섯 · 바위 다섯 종 · 그루터기 · 통나무 ·
 우물 · 화톳불 · 횃불 · 무덤 둘 · 부서진 수레 · 건초더미 · 까마귀 둘.
+
+## 발사체 · 효과 · 줍는 것 · 머리 위 표식
+
+지금 2D로 그리는 불씨 · 돌 · 화살 · 폭약 · 빛 조각 · 불덩이 · 어둠 구슬, 충격파 · 종소리 · 베기 · 폭발 · 축복 ·
+독 연기 · 봉인, 떨어진 보급품 다섯 가지, 체력 막대 · 느낌표 · 돈주머니 · 말 걸기 불씨를 3D로 옮긴 것이다
+(`tools/models/fx.py`). 크기는 2D 픽셀 / 32, 색은 같은 상수다.
+
+- 지금 3D 패스는 불투명이라, 2D에서 흐려지며 사라지던 효과는 **작아지거나 가라앉으며** 사라지게 빚었다
+- 그때그때 색이 바뀌는 효과는 `Cloth_Main` 재질이다 — 그 색으로 덮어 칠하고 glow로 빛낸다
+- 효과는 반지름 1로 빚었다(게임이 반지름만큼 늘린다). 머리 위 표식과 베는 궤적은 카메라를 보고 서 있다
+- 게임 쪽 종류 → 메시 표는 `parts.txt`의 `[projectile] [effect] [pickup] [marker] [canopy]`,
+  2D의 움직임을 3D 변환으로 옮기는 식은 `docs/MODEL_LOADER.md` §13
+- 미리보기: `art/previews/effects_pickups_markers.jpg` (색이 바뀌는 것은 금빛 · 붉은빛으로 칠해 보였다)
 
 ## 새 파트를 늘릴 때
 

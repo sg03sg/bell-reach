@@ -153,6 +153,9 @@ Env_Ground.glb  Ground/*.obj와 같은 메시들 — 리그 없음, 모두 원�
 Env_Prop.glb  Prop/*.obj와 같은 메시들 — 리그 없음, 모두 원점
 Env_Item.glb  Item/*.obj와 같은 메시들 — 리그 없음, 모두 원점
 Env_Creature.glb  Creature/*.obj와 같은 메시들 — 리그 없음, 모두 원점
+Env_Effect.glb  Effect/*.obj와 같은 메시들 — 리그 없음, 모두 원점
+Env_Pickup.glb  Pickup/*.obj와 같은 메시들 — 리그 없음, 모두 원점
+Env_Marker.glb  Marker/*.obj와 같은 메시들 — 리그 없음, 모두 원점
 
 [mob]             # 인덱스 키 종류 메시파일 뼈대파일 털(Fur) 털(FurSub)  — 털은 [palette.fur]
 0  Wolf  predator  Mob/Wolf.obj  Anim/Wolf.anim  0  1   # 늑대
@@ -291,6 +294,41 @@ StoneCorner  Bld_Wall_Stone_Corner
 3  Banner  Prp_Banner
 4  Bench  Prp_Bench
 5  Crates  Prp_Crates
+
+[canopy]          # 메시들   — 깊은 숲(타일 6) 칸마다 하나를 칸 좌표로 골라 세운다. Nat_Woods보다 가볍다(2D DrawCanopy와 같은 두 겹)
+Nat_Canopy_A  Nat_Canopy_B  Nat_Canopy_C
+
+[projectile]      # 키 게임쪽 메시들   — 원점 = 무게 중심, 앞(+Z) = 날아가는 쪽. Stone의 둘째는 원한을 품고 던진 돌
+Ember     ProjectileActor               Fx_Ember
+Orb       OrbActor                      Fx_Orb
+Stone     ThrownActor::Kind::Stone      Fx_Stone  Fx_Stone_Angry
+Arrow     ThrownActor::Kind::Arrow      Fx_Arrow
+Bomb      ThrownActor::Kind::Bomb       Fx_Bomb
+Light     ThrownActor::Kind::Light      Fx_Light
+Fireball  ThrownActor::Kind::Fireball   Fx_Fireball
+
+[effect]          # 키 게임쪽 메시들   — 원점 = 땅의 가운데, 반지름 1로 빚었다. Cloth_Main은 그 효과의 빛깔(tint)
+Shockwave EffectActor::Kind::Shockwave  Fx_Ring  Fx_Puff_Dust
+BellRing  EffectActor::Kind::BellRing   Fx_Ring  Fx_Burst
+Slash     EffectActor::Kind::Slash      Fx_Slash
+Blast     EffectActor::Kind::Blast      Fx_Burst  Fx_Ring  Fx_Puff_Smoke
+Blessing  EffectActor::Kind::Blessing   Fx_Blessing  Fx_Mote
+Poison    ZoneActor::Kind::Poison       Fx_Puff_Poison
+Seal      ZoneActor::Kind::Seal         Fx_Ring  Fx_Rune
+
+[pickup]          # PickupKind 키 메시   — 원점 = 물건 가운데. 땅에서 띄워 오르내리며 돈다
+0  Soul  Pku_Soul
+1  Heal  Pku_Heal
+2  Weapon  Pku_Weapon
+3  Magnet  Pku_Magnet
+4  Gold  Pku_Gold
+
+[marker]          # 키 메시   — 머리 위 표식. 원점 = 표식 가운데, 앞(+Z)이 카메라를 보게 세운다
+HealthBack Ui_HealthBar_Back
+HealthFill Ui_HealthBar_Fill
+Exclaim    Ui_Exclaim
+Purse      Ui_Purse
+TalkSpark  Ui_TalkSpark
 
 [item]            # 인덱스 키 메시   — 키 이름으로 찾을 것: HealPack~WeaponStone은 ItemKind(None이 0이라 값 = 인덱스+1), 나머지는 떨어지는 것(영혼석 · 골드 · 자석)
 0  HealPack  Itm_HealPack
@@ -456,6 +494,36 @@ Itm_Gold  Item/Itm_Gold.obj  144
 Itm_Magnet  Item/Itm_Magnet.obj  160
 Crt_Crow_Perched  Creature/Crt_Crow_Perched.obj  150
 Crt_Crow_Flying  Creature/Crt_Crow_Flying.obj  162
+Fx_Ember  Effect/Fx_Ember.obj  84
+Fx_Stone  Effect/Fx_Stone.obj  44
+Fx_Stone_Angry  Effect/Fx_Stone_Angry.obj  44
+Fx_Arrow  Effect/Fx_Arrow.obj  42
+Fx_Bomb  Effect/Fx_Bomb.obj  104
+Fx_Light  Effect/Fx_Light.obj  24
+Fx_Fireball  Effect/Fx_Fireball.obj  110
+Fx_Orb  Effect/Fx_Orb.obj  128
+Fx_Ring  Effect/Fx_Ring.obj  384
+Fx_Slash  Effect/Fx_Slash.obj  168
+Fx_Burst  Effect/Fx_Burst.obj  90
+Fx_Blessing  Effect/Fx_Blessing.obj  228
+Fx_Mote  Effect/Fx_Mote.obj  8
+Fx_Puff_Dust  Effect/Fx_Puff_Dust.obj  90
+Fx_Puff_Smoke  Effect/Fx_Puff_Smoke.obj  90
+Fx_Puff_Poison  Effect/Fx_Puff_Poison.obj  90
+Fx_Rune  Effect/Fx_Rune.obj  48
+Pku_Soul  Pickup/Pku_Soul.obj  8
+Pku_Heal  Pickup/Pku_Heal.obj  146
+Pku_Weapon  Pickup/Pku_Weapon.obj  254
+Pku_Magnet  Pickup/Pku_Magnet.obj  160
+Pku_Gold  Pickup/Pku_Gold.obj  92
+Ui_HealthBar_Back  Marker/Ui_HealthBar_Back.obj  12
+Ui_HealthBar_Fill  Marker/Ui_HealthBar_Fill.obj  12
+Ui_Exclaim  Marker/Ui_Exclaim.obj  88
+Ui_Purse  Marker/Ui_Purse.obj  100
+Ui_TalkSpark  Marker/Ui_TalkSpark.obj  16
+Nat_Canopy_A  Nature/Nat_Canopy_A.obj  52
+Nat_Canopy_B  Nature/Nat_Canopy_B.obj  52
+Nat_Canopy_C  Nature/Nat_Canopy_C.obj  62
 Mob_Wolf_Hips  Mob/Wolf.obj  60
 Mob_Wolf_Chest  Mob/Wolf.obj  102
 Mob_Wolf_Neck  Mob/Wolf.obj  66

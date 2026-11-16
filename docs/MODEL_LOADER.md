@@ -50,24 +50,27 @@
 
 ```
 SimpleGame/Models/
-├── materials.mtl          재질 61개 (모든 OBJ가 공유)
+├── materials.mtl          재질 77개 (모든 OBJ가 공유)
 ├── parts.txt              파트 목록 · 인덱스 · 팔레트 · 몹 · 뼈대 · 환경 매핑 · 전체 메시 목록
 ├── npc_looks.txt          NPC 43명의 파트 인덱스 (사람이 고치는 데이터)
 ├── Character/*.obj        사람 파트 83개 — 파일 하나에 메시 하나
 ├── Building/*.obj         19개
-├── Nature/*.obj           22개
+├── Nature/*.obj           25개 (숲의 수관 Nat_Canopy 셋 포함)
 ├── Ground/*.obj           4개
 ├── Prop/*.obj             17개
 ├── Item/*.obj             7개
 ├── Creature/*.obj         2개 (까마귀 — 리그 없음)
+├── Effect/*.obj           17개 — 발사체 · 효과 (§13)
+├── Pickup/*.obj           5개 — 떨어진 보급품 (§13)
+├── Marker/*.obj           5개 — 체력 막대 · 느낌표 같은 머리 위 표식 (§13)
 ├── Mob/<짐승>.obj          7개 — 파일 하나에 메시(o) 여러 개, 뼈 하나에 하나
 ├── Anim/<뼈대>.anim        8개 — Human, Wolf, Bear, Boar, Rat, Deer, Sheep, Hen
 └── GLB/                   나) 길 — 위의 OBJ + .anim과 같은 내용
     ├── <뼈대>.glb          8개 — 뼈대 + 붙은 메시 + 클립 일곱 개 (Human.glb는 사람 파트 83개 전부)
-    └── Env_<분류>.glb      6개 — Building Nature Ground Prop Item Creature, 리그 없음
+    └── Env_<분류>.glb      9개 — Building Nature Ground Prop Item Creature Effect Pickup Marker, 리그 없음
 ```
 
-- 메시는 모두 **270개, 삼각형 27,054개**. `parts.txt`의 `[mesh]` 구역에 메시마다 `이름 파일 삼각형수`가 있으므로
+- 메시는 모두 **300개, 삼각형 29,884개**. `parts.txt`의 `[mesh]` 구역에 메시마다 `이름 파일 삼각형수`가 있으므로
   전부 미리 읽으려면 그 구역을 돌면 된다
 - `art/`(`.blend`, `.glb`, 미리보기 그림 · 영상)와 `tools/`는 런타임에 필요 없다
 
@@ -240,7 +243,8 @@ Chr_Leg_<다리갈래>_<Upper|Lower|Foot>_<R|L>        다리갈래 ∈ Pants Ar
 | `[worldprop]` | `World::kProp…` 키 메시 | 0 잔해 · 1 보급품 · 2 나무통 |
 | `[decor]` | `Decor` 순서 키 메시 | `Professions.h`의 `Decor`와 같은 순서 |
 | `[item]` | 인덱스 키 메시 | **키 이름으로 찾는다.** HealPack · Torch · Oil · WeaponStone은 `ItemKind`인데 `ItemKind::None`이 0이라 **값 = 인덱스 + 1**. SoulStone · Gold · Magnet은 `ItemKind`가 아니라 떨어지는 것(영혼석 · 골드 · 자석) |
-| `[mesh]` | 메시 파일 삼각형수 | 모든 메시 270개. 몹 메시는 파일이 `Mob/<짐승>.obj`로 같다 |
+| `[canopy]` `[projectile]` `[effect]` `[pickup]` `[marker]` | §13 | 발사체 · 효과 · 줍는 것 · 머리 위 표식 · 숲의 수관 |
+| `[mesh]` | 메시 파일 삼각형수 | 모든 메시 300개. 몹 메시는 파일이 `Mob/<짐승>.obj`로 같다 |
 
 환경 메시는 리그가 없다. `월드 행렬 = T(위치) · Ry(회전)`으로 그대로 그린다.
 `Nature/` 장식(덤불 · 꽃 · 갈대 · 버섯 · 바위 · 그루터기 · 통나무)과 `Prop/`의 우물 · 화톳불 · 횃불 · 무덤 · 수레 · 건초,
@@ -383,7 +387,7 @@ Human                ← 장면의 뿌리. 뼈대 이름(아마추어). 변환�
 **재질**
 
 - 이름이 `재질` 또는 `재질.팔레트키` 꼴이다: `Skin.Fair`, `Hair.DarkBrown`, `Cloth_Main.Commoner`, `Fur.WolfGrey`, `Leather`.
-  **`.` 앞이 재질 이름(§4의 61개 중 하나)이고, 뒤는 미리보기용으로 칠해 둔 기본 색의 팔레트 키다**
+  **`.` 앞이 재질 이름(§4의 77개 중 하나)이고, 뒤는 미리보기용으로 칠해 둔 기본 색의 팔레트 키다**
 - 색을 정하는 규칙은 §8.8 그대로 — `.` 앞 이름이 `[tint]` 재질이면 팔레트 색으로 갈아 끼운다. glTF의
   `baseColorFactor`는 기본 색으로만 쓴다
 - 발광은 glTF `emissiveFactor`(색) + `KHR_materials_emissive_strength`(세기)로 들어 있다. **세기는 Blender 미리보기에 맞춘
@@ -572,9 +576,9 @@ Mat4 PartMatrix(const Rig&, const std::vector<Mat4>& world, const PartBinding&);
 
 **읽기**
 
-- [ ] 메시 270개, 삼각형 합 27,054 (`[mesh]` 구역의 합과 같다). 모든 `f`가 삼각형
+- [ ] 메시 300개, 삼각형 합 29,884 (`[mesh]` 구역의 합과 같다). 모든 `f`가 삼각형
 - [ ] `Mob/` 파일의 `o` 수: Wolf 18, Bear 17, Boar 17, Rat 19, Deer 17, Sheep 17, Hen 11 — 각 `.anim`의 `parts` 수와 같다
-- [ ] 재질 61개, `# tint` 붙은 것 7개 (`Skin Hair Cloth_Main Cloth_Sub Roof Fur FurSub`)
+- [ ] 재질 77개, `# tint` 붙은 것 7개 (`Skin Hair Cloth_Main Cloth_Sub Roof Fur FurSub`)
 - [ ] `npc_looks.txt` 43줄, 이름에 공백이 든 줄이 제대로 읽힌다 (`Player` → "견습 종지기")
 - [ ] 뼈 수: Human 16, Wolf 19, Bear · Boar · Deer · Sheep 18, Rat 20, Hen 12. 모두 클립 7개
 - [ ] 키 수: Human = Idle 121 · Walk 23 · Run 17 · Jump 31 · TurnL90 17 · TurnR90 17 · Turn180 25 (매 프레임, 끝 포함)
@@ -592,8 +596,8 @@ Mat4 PartMatrix(const Rig&, const std::vector<Mat4>& world, const PartBinding&);
 
 **GLB (나) 길을 골랐을 때)**
 
-- [ ] 메시 노드 수: Human 95, Wolf 18, Bear 17, Boar 17, Rat 19, Deer 17, Sheep 17, Hen 11 / Env_Building 19, Env_Nature 22,
-  Env_Ground 4, Env_Prop 17, Env_Item 7, Env_Creature 2. 모든 GLB의 애니메이션은 7개(Env는 0)
+- [ ] 메시 노드 수: Human 95, Wolf 18, Bear 17, Boar 17, Rat 19, Deer 17, Sheep 17, Hen 11 / Env_Building 19, Env_Nature 25,
+  Env_Ground 4, Env_Prop 17, Env_Item 7, Env_Creature 2, Env_Effect 17, Env_Pickup 5, Env_Marker 5. 모든 GLB의 애니메이션은 7개(Env는 0)
 - [ ] 쉬는 자세에서 모든 메시 노드의 월드 행렬이 단위 행렬(손에 드는 것은 손 관절로의 이동) — 예: `Chr_Prop_Sword.R` 월드 이동 `(−0.25, 0.46, 0.005)`
 - [ ] Human Walk 애니메이션의 마지막 시각이 0.7333초 (예전 파일은 24fps로 잘못 나가 0.9167초였다 — 그 값이 보이면 옛 파일이다)
 - [ ] 같은 시각에서 GLB로 구한 메시 노드 월드 행렬과 가) 길(§8.3)로 구한 파트 행렬이 같다(0.001타일 이내)
@@ -611,3 +615,103 @@ Mat4 PartMatrix(const Rig&, const std::vector<Mat4>& world, const PartBinding&);
 - 왼손 물건을 `Hand.R`에 붙이지 않는다(§7, §9.1)
 - 새 `.cpp` · `.h`는 `SimpleGame.vcxproj`와 `.vcxproj.filters`에도 넣는다
 - 경로는 `"./Models/…"`. Windows에서도 같은 상대 경로가 맞다(메시 · 파일 이름은 전부 ASCII)
+
+---
+
+## 13. 발사체 · 효과 · 줍는 것 · 머리 위 표식 · 숲의 수관
+
+지금 2D로 그리는 것(`ActorsAllies.cpp`, `Art.cpp`의 `DrawPickup` · `DrawEmber` · `DrawOrb` · `DrawCanopy`,
+`ActorsCharacters.cpp`의 체력 막대 · 느낌표)을 3D로 옮긴 메시다. 크기는 2D 픽셀을 32로 나눈 타일, 색은 같은 상수다.
+모두 리그가 없다 — `ModelRenderer::MeshAsset(이름)` + `SubmitStatic`으로 그린다(GLB 길이면 `Env_Effect` ·
+`Env_Pickup` · `Env_Marker` · `Env_Nature`의 같은 이름 노드).
+
+### 13.0 공통 규칙
+
+- **투명도가 없다.** 지금 3D 패스는 불투명이다. 2D에서 알파로 흐려지던 것은 **배율을 줄여(작아지며) 또는 땅으로
+  내려(가라앉으며)** 사라지게 한다 — 아래 표의 `fade`는 "배율에 곱한다"는 뜻이다. 반투명이 꼭 필요하면 `ModelParams`에
+  알파를 더하고 블렌딩 패스를 따로 두는 렌더러 작업이 먼저다(이 메시들은 그대로 쓸 수 있다)
+- **그때그때 색이 바뀌는 것은 `Cloth_Main` 재질로 빚었다** — 효과의 tint(`EffectActor::m_Tint`), 체력 막대의 채움, 느낌표.
+  `ColorChoice.clothMainOverride = true`, `clothMainRgb = 그 색`으로 칠하고 `ModelParams.glow`로 빛낸다
+  (2D에서 그 도형에 준 발광 값을 그대로 쓰면 된다)
+- **배율이 균일하지 않을 때가 있다**(고리의 두께, 체력 막대의 길이). `ActorMatrix(…)`는 균일 배율만 받으므로
+  그 오른쪽에 `S(sx, sy, sz)`를 곱한다
+- **높이**: 2D에서 "발밑 위 N픽셀"이던 것은 3D 높이 `h = N / ScreenHeight(1.0)` 타일이다(지금 투영에서 1타일 높이가
+  화면 25픽셀이므로 50픽셀 ≈ 2.0타일). 땅 위의 가로 · 세로 거리(반지름 등)는 그냥 32로 나눈다
+- **카메라를 보게 세운 것**(머리 위 표식, 베는 궤적): 메시는 +Z(카메라 쪽)를 보고 똑바로 서 있다. 이 렌더러의 투영
+  (높이 × cot 52° = 0.78)에서는 똑바로 선 판이 세로로 0.78배 납작해 보인다. **2D와 같은 비율로 보이려면 X축으로
+  −14도(윗부분이 뒤로) 눕힌다** — `sin b + cos b × cot(pitch) = 1`의 해다. 액터의 yaw는 곱하지 않는다(늘 카메라를 본다)
+
+### 13.1 발사체 — `[projectile]`
+
+원점 = 무게 중심, **앞(+Z) = 날아가는 쪽**. yaw = `atan2(vx, vy)`(월드 픽셀 속도, §2). 높이는 0.45타일(손 · 가슴 높이)을
+권한다 — 2D에는 높이가 없었다.
+
+| 키 | 게임 | 메시 | 그리는 법 |
+|---|---|---|---|
+| Ember | `ProjectileActor` | `Fx_Ember` | 불꽃 꼬리가 뒤로 빠진다. `emissiveScale`로 2D의 `kGlowEmber` 느낌 |
+| Orb | `OrbActor` | `Fx_Orb` | 배율 `0.8 + 0.2 sin(12t + seed·0.1)`, 둘레 조각은 Y축으로 돌린다 |
+| Stone | `ThrownActor` Stone | `Fx_Stone` / `Fx_Stone_Angry` | `Team::HitsPlayer`(원한)면 둘째. `m_Spin`으로 X축 회전 |
+| Arrow | Arrow | `Fx_Arrow` | 날아가는 쪽을 본다. 돌리지 않는다 |
+| Bomb | Bomb | `Fx_Bomb` | 포물선 높이 `sin(π·t) × min(64, range × 0.3)` 픽셀 → 32로 나눈 타일(t = 날아온 몫). 심지 끝이 빛난다 |
+| Light | Light | `Fx_Light` | 금빛(`Holy`, 발광 2.2) 낱알과 꼬리 |
+| Fireball | Fireball | `Fx_Fireball` | 배율 `0.8 + 0.2 sin(31t)`로 일렁인다. 앞에 노란 속불 |
+
+### 13.2 효과 — `[effect]`
+
+원점 = 땅의 가운데(효과의 자리). 반지름 1로 빚었으니 가로 배율 = 반지름(타일) = `m_Radius / 32`.
+`t = age / life`, `fade = 1 − t`, `ease = 1 − (1 − t)²`. `Cloth_Main` = `m_Tint`.
+
+| 키 | 메시 | 그리는 법 (2D 식을 옮긴 것) |
+|---|---|---|
+| Shockwave | `Fx_Ring` + `Fx_Puff_Dust` x 6 | 고리: 가로 배율 `r(0.25 + 0.75·ease)`, 세로(두께) 배율 `fade`, glow `1.3·fade`. 먼지: 각도 `2πi/6 + 0.4`, 거리 `0.9 × 고리 반지름`, 지름 `2(4 + 5t)/32`, 높이 `+t·10px`, 배율에 `fade` |
+| BellRing | `Fx_Ring` x 2 + `Fx_Burst` | 고리 둘째는 0.25 늦게 떠난다: `k = min(1, (t − 0.25·ring)/0.75)`, 반지름 `r(0.2 + 0.8(1 − (1−k)²))`, 두께 · glow `1 − k`. 번쩍임(`t < 0.3`): 높이 18px, 배율(반지름) `26/32 × (1 − t/0.3)` |
+| Slash | `Fx_Slash` | 몸 가운데(높이 14px)에 세운다. **2D의 `m_Angle`을 그대로 +Z(카메라) 축 회전으로** — 메시가 오른쪽(+X)을 가운데로 위아래 115도라 2D와 같다. 배율 `r`, 그다음 −14도 눕힘(13.0), glow `0.9·fade`, 배율에 `fade` |
+| Blast | `Fx_Burst` + `Fx_Ring` + `Fx_Puff_Smoke` x 5 | 번쩍임: 높이 8px, 배율 `0.6r(1 − 0.4t)·fade²`, glow `2.2·fade`. 고리: 가로 `r(0.3 + 0.7·ease)`, 두께 `fade`. 연기: 각도 `2πi/5`, 거리 `0.35r`, 높이 `(10 + 34t)px`, 지름 `2(10 + 12t)/32 × fade` |
+| Blessing | `Fx_Blessing` + `Fx_Mote` x 6 | 빛줄기: 가로 배율 `1 − 0.5t`, 세로 배율 `fade`(가라앉는다), glow `0.9·fade`. 낱알: 가로 `sin(1.7i + 5t) × 14px`, 높이 `(6 + 64t + 7i)px`, 배율 `fade`. **기둥을 통째로 세우지 않았다** — 불투명이면 그 안의 사람이 가려진다 |
+| Poison | `Fx_Puff_Poison` x 7 | 자리 `(cos(2.4i + 0.35·time), sin(1.7i + 0.45·time)) × 0.55r`, 지름 `0.68r`, 배율에 `fadeIn × fadeOut`(ZoneActor의 식) |
+| Seal | `Fx_Ring` x 2 + `Fx_Rune` x 8 | 고리 둘: 반지름 `r`, `0.72r`, `Cloth_Main` = 봉인의 잉크색 `(0.62, 0.56, 1.0)`. 글자: 각도 `2πi/8 + 0.6·time`, 거리 `0.86r`, 고리의 접선을 보게 yaw = 각도 + 90°, 배율에 `fade` |
+
+`Fx_Puff_*`는 색만 다른 같은 모양이다(먼지 · 연기 · 독). `Fx_Mote`는 다른 불티에도 쓸 수 있다.
+
+### 13.3 떨어진 보급품 — `[pickup]` (`PickupKind` 순서)
+
+원점 = 물건 가운데. 높이 `7px + sin(3·time + seed·0.05) × 1.5px`(13.0의 높이 환산), Y축으로 천천히 돌린다.
+그림자는 지금처럼 2D 타원으로 둔다. 사라지기 전 5초의 깜빡임은 알파 대신 **그리고 안 그리기를 번갈아** 한다.
+
+| 키 | 메시 | |
+|---|---|---|
+| Soul | `Pku_Soul` | 빛나는 마름모(`Soul`). 배율 `(6 + min(4, value × 0.5)) / 6.4` (2D는 45도 돌린 정사각형이라 꼭짓점 사이가 한 변의 1.41배, 메시는 위아래 9px) |
+| Heal | `Pku_Heal` | 붉은 병, 앞뒤에 흰 십자 |
+| Weapon | `Pku_Weapon` | 비스듬한 짧은 칼과 금빛 고리 |
+| Magnet | `Pku_Magnet` | 말굽 자석 |
+| Gold | `Pku_Gold` | 세로로 선 금화. 배율 `(4.6 + min(2.5, value × 0.4)) / 3.5`, 2D의 반짝임 대신 Y축으로 `2.6·time` 돈다 |
+
+`[item]`의 `Itm_*`(가방 속 물건 · 땅에 놓인 물건)과는 따로다 — 줍는 것은 2D 아이콘의 생김새를 따랐다.
+
+### 13.4 머리 위 표식 — `[marker]`
+
+원점 = 표식 가운데, +Z(카메라)를 보고 서 있다 → 13.0의 대로 −14도 눕히고 yaw는 곱하지 않는다.
+어둠에 묻히지 않게 glow를 조금(0.5~1.5) 준다.
+
+| 키 | 메시 | 그리는 법 |
+|---|---|---|
+| HealthBack | `Ui_HealthBar_Back` | 막대 바탕(0.82 x 0.15타일). 적: 머리 위 6px, 고용된 마을 사람: 발밑 위 50px |
+| HealthFill | `Ui_HealthBar_Fill` | **원점이 왼쪽 끝**이다. 바탕 원점에서 `(−0.375, 0, 0)`에 놓고(앞으로 0.03 나온 것은 메시에 이미 들어 있다) X로 `남은 체력 / 최대` 배율. 색(`Cloth_Main`): 적 `kEyeRed × 0.9`, 고용된 사람 갈래 빛깔(35% 밑이면 `(0.85, 0.25, 0.2)`) |
+| Exclaim | `Ui_Exclaim` | 발밑 위 `50px + bob`. 검은 바탕 원판이 붙어 있다. 색: 화남 `kAngerRed (0.92, 0.20, 0.15)`, 다툼 `kQuarrelOrange (1.0, 0.62, 0.2)`, glow `1.4·fade`, 배율에 `fade` |
+| Purse | `Ui_Purse` | 훔친 돈주머니. 발밑 위 `48px + bob` |
+| TalkSpark | `Ui_TalkSpark` | 말을 걸 수 있게 된 사람(굳었다 깨어남) 머리 위의 불씨. 높이 `1.5 × scale` 타일 + bob, Y축으로 돈다 |
+
+### 13.5 깊은 숲의 수관 — `[canopy]`
+
+깊은 숲 칸(`World::kWoods`)마다 `Nat_Canopy_A/B/C` 중 하나를 세운다. 2D `DrawCanopy`와 같은 두 겹 침엽수라 삼각형
+52~62개 — 나무 셋을 묶은 `Nat_Woods`(282개)보다 다섯 배 가볍다. 숲띠가 넓으므로 이쪽을 권한다.
+2D와 같은 해시를 쓰면 지금 숲과 같은 자리 · 크기로 선다:
+
+```
+hash = PropHash(tileX * 3 + 11, tileY * 5 + 7)
+x 흔들기 = ((hash & 0xFF) / 255 − 0.5) × 12px        → /32 타일
+z 흔들기 = (((hash >> 8) & 0xFF) / 255 − 0.5) × 8px  → /32 타일
+배율     = 0.85 + ((hash >> 16) & 0xF) / 15 × 0.35
+밝기     = 0.8 + ((hash >> 20) & 0xF) / 15 × 0.35    → ModelParams.shade에 곱한다(2D는 StructureShade × 0.85 × 이것)
+메시     = (hash >> 24) % 3 → A / B / C,  yaw = ((hash >> 12) & 0xFF) / 255 × 2π     ← 이 줄만 3D에서 새로 정했다
+```

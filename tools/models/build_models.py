@@ -38,6 +38,7 @@ from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import fx      # noqa: E402
 import mobs    # noqa: E402
 import rig     # noqa: E402
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -119,6 +120,23 @@ MATERIALS = {
 	"Claw":        ((0.18, 0.16, 0.14), 0.0, None),
 	"Comb":        ((0.72, 0.14, 0.12), 0.0, None),
 	"BeakYellow":  ((0.86, 0.64, 0.24), 0.0, None),
+	# 발사체 · 효과 · 줍는 것 · 표식 · 수관 (fx.py) — 2D에서 쓰던 색 그대로
+	"Canopy":      ((0.07, 0.12, 0.08), 0.0, None),   # Art::kCanopy
+	"CanopyLight": ((0.11, 0.18, 0.11), 0.0, None),   # Art::kCanopyLight
+	"StoneAngry":  ((0.62, 0.38, 0.34), 0.0, None),   # 원한을 품고 던진 돌
+	"BombIron":    ((0.16, 0.13, 0.12), 0.0, None),
+	"Holy":        ((1.00, 0.92, 0.62), 2.2, None),   # 힐러의 빛 조각
+	"Arcane":      ((0.62, 0.36, 1.00), 1.8, None),   # 마법사 불덩이의 겉불
+	"ArcaneCore":  ((1.00, 0.78, 0.52), 2.6, None),   # 그 속불
+	"OrbCore":     ((0.08, 0.03, 0.12), 0.0, None),   # Art::kOrbCore
+	"OrbRim":      ((0.62, 0.30, 0.90), 2.5, None),   # Art::kOrbRim
+	"Bandage":     ((0.95, 0.93, 0.90), 0.0, None),   # 회복약의 흰 십자
+	"GoldDark":    ((0.665, 0.504, 0.196), 0.0, None),  # kGold x 0.7 — 금화 가운데
+	"UiBack":      ((0.03, 0.03, 0.05), 0.0, None),   # 체력 막대 · 느낌표의 검은 바탕
+	"Dust":        ((0.42, 0.36, 0.30), 0.0, None),   # 충격파의 흙먼지
+	"Smoke":       ((0.18, 0.16, 0.15), 0.0, None),   # 폭발의 연기
+	"Poison":      ((0.56, 0.76, 0.26), 0.0, None),   # 독 연기
+	"SealInk":     ((0.62, 0.56, 1.00), 1.1, None),   # 봉인의 글
 }
 
 
@@ -1709,6 +1727,10 @@ ITEM_KINDS = [
 ]
 
 
+# 리그 없는 메시의 분류 — 분류마다 Env_<분류>.glb 하나
+STATIC_FOLDERS = ("Building", "Nature", "Ground", "Prop", "Item", "Creature", "Effect", "Pickup", "Marker")
+
+
 def collect_builders():
 	"""(메시 이름, 분류 폴더, 빚는 함수) 목록. 이 순서대로 만든다."""
 	out = []
@@ -1811,6 +1833,7 @@ def collect_builders():
 
 	add("Crt_Crow_Perched", "Creature", lambda m: crow_body(m, False))
 	add("Crt_Crow_Flying", "Creature", lambda m: crow_body(m, True))
+	out += fx.builders()     # 발사체 · 효과 · 줍는 것 · 머리 위 표식 · 숲의 수관 — 늘 맨 뒤에
 	return out
 
 
@@ -1991,7 +2014,7 @@ def write_parts(path, stats, mob_rigs, rigs=()):
 	w("Human.glb  Human 뼈대 + 사람 파트 83개(손에 드는 것은 양손에 하나씩) + 클립 일곱 개")
 	for c, _ in mob_rigs:
 		w("%s.glb  %s 뼈대 + 토막 + 클립 일곱 개" % (c["key"], c["key"]))
-	for folder in ("Building", "Nature", "Ground", "Prop", "Item", "Creature"):
+	for folder in STATIC_FOLDERS:
 		w("Env_%s.glb  %s/*.obj와 같은 메시들 — 리그 없음, 모두 원점" % (folder, folder))
 	w("")
 	w("[mob]             # 인덱스 키 종류 메시파일 뼈대파일 털(Fur) 털(FurSub)  — 털은 [palette.fur]")
@@ -2052,6 +2075,25 @@ def write_parts(path, stats, mob_rigs, rigs=()):
 	w("[decor]           # Decor 순서 키 메시   — Cloth_Main은 그 사람의 직업 빛깔")
 	for i, (key, mesh) in enumerate(DECOR_KINDS):
 		w("%d  %s  %s" % (i, key, mesh))
+	w("")
+	w("[canopy]          # 메시들   — 깊은 숲(타일 6) 칸마다 하나를 칸 좌표로 골라 세운다. Nat_Woods보다 가볍다(2D DrawCanopy와 같은 두 겹)")
+	w("  ".join(fx.CANOPY))
+	w("")
+	w("[projectile]      # 키 게임쪽 메시들   — 원점 = 무게 중심, 앞(+Z) = 날아가는 쪽. Stone의 둘째는 원한을 품고 던진 돌")
+	for key, game, meshes in fx.PROJECTILES:
+		w("%-9s %-29s %s" % (key, game, "  ".join(meshes)))
+	w("")
+	w("[effect]          # 키 게임쪽 메시들   — 원점 = 땅의 가운데, 반지름 1로 빚었다. Cloth_Main은 그 효과의 빛깔(tint)")
+	for key, game, meshes in fx.EFFECTS:
+		w("%-9s %-29s %s" % (key, game, "  ".join(meshes)))
+	w("")
+	w("[pickup]          # PickupKind 키 메시   — 원점 = 물건 가운데. 땅에서 띄워 오르내리며 돈다")
+	for i, (key, mesh) in enumerate(fx.PICKUPS):
+		w("%d  %s  %s" % (i, key, mesh))
+	w("")
+	w("[marker]          # 키 메시   — 머리 위 표식. 원점 = 표식 가운데, 앞(+Z)이 카메라를 보게 세운다")
+	for key, mesh in fx.MARKERS:
+		w("%-10s %s" % (key, mesh))
 	w("")
 	w("[item]            # 인덱스 키 메시   — 키 이름으로 찾을 것: HealPack~WeaponStone은 ItemKind(None이 0이라 값 = 인덱스+1), 나머지는 떨어지는 것(영혼석 · 골드 · 자석)")
 	for i, (key, mesh) in enumerate(ITEM_KINDS):
@@ -2397,6 +2439,16 @@ def main():
 		place_look(look, objs, mats, cache, origin, cols["NPC"])
 		label(look["key"], (origin[0], origin[1] - 0.5, 0.0), cols["NPC"], 0.09)
 
+	cols["Fx"] = new_collection("Effects_Pickups_Markers")
+	layout_grid(by_folder["Effect"] + by_folder["Pickup"] + by_folder["Marker"], objs, cols["Fx"], (0, 75.0, 0), 9, 1.4, 2.0, size=0.1)
+	# 미리보기에서만 Cloth_Main(그때그때 칠하는 빛깔)을 보기 좋은 색으로 — 효과는 금빛, 체력 · 느낌표는 붉게
+	for name in by_folder["Effect"] + by_folder["Marker"]:
+		ob = objs[name]
+		for i, slot in enumerate(ob.material_slots):
+			if ob.data.materials[i].name == "Cloth_Main":
+				slot.link = "OBJECT"
+				slot.material = tinted_material(mats, cache, "Cloth_Main", 9 if name.startswith("Ui_") else 1)
+
 	# ── 리그: 뼈대마다 아마추어 + 액션 ──
 	def tinter(choice):
 		def decorate(ob):
@@ -2440,7 +2492,7 @@ def main():
 
 	# 리그 없는 메시 — 분류마다 glb 하나. 원점에 새 오브젝트를 세워 내보내고 지운다
 	tmp = new_collection("GLB_Export")
-	for folder in ("Building", "Nature", "Ground", "Prop", "Item", "Creature"):
+	for folder in STATIC_FOLDERS:
 		obs = []
 		for name in by_folder[folder]:
 			ob = bpy.data.objects.new(name, meshes[name])
@@ -2472,6 +2524,7 @@ def main():
 	render_sheet(cam, cols["Character"], os.path.join(prev, "character_parts.jpg"), (2400, 1500))
 	render_sheet(cam, cols["Building"], os.path.join(prev, "buildings.jpg"), (2800, 900))
 	render_sheet(cam, cols["World"], os.path.join(prev, "nature_props_items.jpg"), (2400, 1600))
+	render_sheet(cam, cols["Fx"], os.path.join(prev, "effects_pickups_markers.jpg"), (2400, 1400))
 	anim_dir = os.path.join(prev, "anim")
 	os.makedirs(anim_dir, exist_ok=True)
 	for r, col in sheet_cols:

@@ -197,3 +197,56 @@ Kd 0.720 0.140 0.120
 
 newmtl BeakYellow
 Kd 0.860 0.640 0.240
+
+newmtl Canopy
+Kd 0.070 0.120 0.080
+
+newmtl CanopyLight
+Kd 0.110 0.180 0.110
+
+newmtl StoneAngry
+Kd 0.620 0.380 0.340
+
+newmtl BombIron
+Kd 0.160 0.130 0.120
+
+newmtl Holy
+Kd 1.000 0.920 0.620
+Ke 2.200 2.024 1.364
+
+newmtl Arcane
+Kd 0.620 0.360 1.000
+Ke 1.116 0.648 1.800
+
+newmtl ArcaneCore
+Kd 1.000 0.780 0.520
+Ke 2.600 2.028 1.352
+
+newmtl OrbCore
+Kd 0.080 0.030 0.120
+
+newmtl OrbRim
+Kd 0.620 0.300 0.900
+Ke 1.550 0.750 2.250
+
+newmtl Bandage
+Kd 0.950 0.930 0.900
+
+newmtl GoldDark
+Kd 0.665 0.504 0.196
+
+newmtl UiBack
+Kd 0.030 0.030 0.050
+
+newmtl Dust
+Kd 0.420 0.360 0.300
+
+newmtl Smoke
+Kd 0.180 0.160 0.150
+
+newmtl Poison
+Kd 0.560 0.760 0.260
+
+newmtl SealInk
+Kd 0.620 0.560 1.000
+Ke 0.682 0.616 1.100
