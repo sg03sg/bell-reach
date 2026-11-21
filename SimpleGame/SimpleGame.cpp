@@ -273,8 +273,8 @@ bool HandleToggleKey(unsigned char key)
 		return true;
 	}
 
-	// 후처리 전후를 바로 비교할 수 있게 한다.
-	if (key == 'p')
+	// 후처리 전후를 바로 비교할 수 있게 한다. (P는 파티 창이 쓴다)
+	if (key == 'o')
 	{
 		g_Post.SetEnabled(!g_Post.IsEnabled());
 		std::cout << "후처리 " << (g_Post.IsEnabled() ? "켜짐" : "꺼짐") << "\n";
@@ -525,7 +525,7 @@ int main(int argc, char **argv)
 	g_Renderer->SetBatching(g_StartBatching);
 	g_Profiler.SetLogPath(g_PerfLogPath);
 	std::cout << "성능 기록: " << g_PerfLogPath
-	          << "   (B = 모아 그리기 켜고 끄기, P = 후처리)\n";
+	          << "   (B = 모아 그리기 켜고 끄기, O = 후처리)\n";
 	std::atexit(PrintSessionSummary);
 
 	if (g_MonitorPort > 0 && g_Monitor.Start(g_MonitorPort, "./Monitor"))
@@ -561,11 +561,12 @@ int main(int argc, char **argv)
 		<< "   E               화톳불을 내려놓는다 (3개)\n"
 		<< "   1~9             단축칸의 물건을 쓴다\n"
 		<< "   I               가방 · 파티 (끌어다 단축칸에 놓기, 우클릭으로 쓰기)\n"
+		<< "   P               파티 창 (W S · 화살표로 고르기, 보내기)\n"
 		<< "   M               큰 지도 (끌어서 옮기기, 휠 · +/- 로 확대)\n"
 		<< "   Tab             누르고 있는 동안 상태 창 (공격력 · 스킬 · 되찾은 사람들)\n"
 		<< "   G               어둠 위의 연무 켜기/끄기\n"
 		<< "   B               모아 그리기 켜기/끄기 (성능 비교)\n"
-		<< "   P               후처리 켜기/끄기 (전후 비교)\n"
+		<< "   O               후처리 켜기/끄기 (전후 비교)\n"
 		<< "   V               3D 모델 / 2D 그림 전환\n"
 		<< "   T               톤 매핑 전환 (어깨 곡선 / ACES)\n"
 		<< "   ESC             열린 창을 닫는다 · 없으면 끝낸다\n"

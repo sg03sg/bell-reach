@@ -221,6 +221,7 @@
     <ClCompile Include="InventoryUI.cpp" />
     <ClCompile Include="MapView.cpp" />
     <ClCompile Include="Party.cpp" />
+    <ClCompile Include="PartyUI.cpp" />
     <ClCompile Include="ModelLoader.cpp" />
     <ClCompile Include="ModelPose.cpp" />
     <ClCompile Include="ModelRenderer.cpp" />
