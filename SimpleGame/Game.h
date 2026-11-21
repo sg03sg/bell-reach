@@ -272,6 +272,11 @@ private:
 	void PlaceParty(float worldX, float worldY);   // 쓰러졌다 일어선 자리로 함께 옮긴다
 	void DrawPartyHud(Renderer* renderer);
 
+	// ── 파티 창(PartyUI.cpp) — P ──
+	void OpenPartyScreen(const Input& input);
+	void UpdatePartyScreen(const Input& input);
+	void DrawPartyScreen(Renderer* renderer);
+
 	// ── 가방 · 단축칸(InventoryUI.cpp) ──
 	bool UseItem(ItemKind kind);
 	void UseHotkeys();
@@ -482,6 +487,20 @@ private:
 
 	// ── 파티 ──
 	std::vector<int> m_Party;
+
+	// ── 파티 창(P) ──
+	// 고른 칸은 빈자리여도 된다. 방향키는 Game이 글자 키처럼 눌린 순간을 따로
+	// 받지 못하므로, 지난 프레임에 눌려 있었는지를 여기 들고 있는다.
+	struct PartyScreen
+	{
+		bool open = false;
+		int selected = 0;
+		bool up = false;
+		bool down = false;
+		bool left = false;
+		bool right = false;
+	};
+	PartyScreen m_PartyScreen;
 
 	// ── 3D 모델 ──
 	ModelLibrary m_Models;

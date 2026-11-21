@@ -505,8 +505,8 @@ void Game::DrawHud(Renderer* renderer)
 
 	DrawPartyHud(renderer);
 
-	// 가방이나 큰 지도가 열려 있으면 미니맵은 쉰다(그 창들이 같은 자리를 덮는다)
-	if (!m_InventoryOpen && !m_BigMap.open)
+	// 가방 · 파티 창 · 큰 지도가 열려 있으면 미니맵은 쉰다(그 창들이 같은 자리를 덮는다)
+	if (!m_InventoryOpen && !m_PartyScreen.open && !m_BigMap.open)
 	{
 		DrawMinimap(renderer);
 	}
@@ -529,6 +529,10 @@ void Game::DrawHud(Renderer* renderer)
 	if (m_InventoryOpen)
 	{
 		DrawInventory(renderer);
+	}
+	if (m_PartyScreen.open)
+	{
+		DrawPartyScreen(renderer);
 	}
 
 	// 상태 창은 맨 위에. Tab을 누르고 있는 동안만.
@@ -1688,6 +1692,11 @@ bool Game::CloseOverlay()
 		m_Drag = DragState();
 		return true;
 	}
+	if (m_PartyScreen.open)
+	{
+		m_PartyScreen.open = false;
+		return true;
+	}
 	if (m_Trade.active)
 	{
 		m_Trade.active = false;
@@ -1726,7 +1735,7 @@ void Game::Update(float deltaSeconds, const Input& input)
 		return;
 	}
 
-	// 큰 지도(M)와 가방(I). 하나를 열면 다른 하나는 닫힌다.
+	// 큰 지도(M), 가방(I), 파티 창(P). 하나를 열면 나머지는 닫힌다.
 	if (KeyPressed('m'))
 	{
 		m_BigMap.open = !m_BigMap.open;
@@ -1735,6 +1744,7 @@ void Game::Update(float deltaSeconds, const Input& input)
 		{
 			m_InventoryOpen = false;
 			m_Drag = DragState();
+			m_PartyScreen.open = false;
 			m_BigMap.centerX = m_PlayerX;   // 열 때마다 내가 선 곳에서 시작한다
 			m_BigMap.centerY = m_PlayerY;
 		}
@@ -1746,19 +1756,35 @@ void Game::Update(float deltaSeconds, const Input& input)
 		if (m_InventoryOpen)
 		{
 			m_BigMap.open = false;
+			m_PartyScreen.open = false;
+		}
+	}
+	if (KeyPressed('p'))
+	{
+		if (m_PartyScreen.open)
+		{
+			m_PartyScreen.open = false;
+		}
+		else
+		{
+			OpenPartyScreen(input);
 		}
 	}
 
-	// 지도와 가방을 보는 동안에도 세계는 멈춘다. 끌어다 놓는 동안 맞으면 억울하다.
-	if (m_BigMap.open || m_InventoryOpen)
+	// 지도 · 가방 · 파티 창을 보는 동안에도 세계는 멈춘다. 끌어다 놓는 동안 맞으면 억울하다.
+	if (m_BigMap.open || m_InventoryOpen || m_PartyScreen.open)
 	{
 		if (m_BigMap.open)
 		{
 			UpdateBigMap();
 		}
-		else
+		else if (m_InventoryOpen)
 		{
 			UpdateInventory();
+		}
+		else
+		{
+			UpdatePartyScreen(input);
 		}
 		m_PrevInteract = input.Interact();
 		m_PrevPlaceFire = input.PlaceFire();
