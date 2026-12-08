@@ -54,6 +54,7 @@
 | `Fx_` | `Effect/` | 발사체 `Fx_Ember`, `Fx_Arrow`, `Fx_Fireball` … · 효과 `Fx_Ring`, `Fx_Slash`, `Fx_Puff_Smoke` … |
 | `Pku_` | `Pickup/` | 떨어진 보급품 `Pku_Soul`, `Pku_Heal`, `Pku_Weapon`, `Pku_Magnet`, `Pku_Gold` |
 | `Ui_` | `Marker/` | 머리 위 표식 `Ui_HealthBar_Back`, `Ui_HealthBar_Fill`, `Ui_Exclaim`, `Ui_Purse`, `Ui_TalkSpark` |
+| `Int_` | `Interior/` | 집 안 가구 `Int_Bed`, `Int_Table`, `Int_Hearth` … — 명세와 결과는 `Interior/README.md` |
 
 `_R` / `_L`은 **캐릭터 자신의** 오른쪽 / 왼쪽이다.
 
@@ -230,6 +231,8 @@ qx qy qz qw  tx ty tz              # 뼈 순서대로 한 줄씩 — 국소 회�
 | `Decor` | `[decor]` | `Cloth_Main`에 그 사람의 직업 빛깔 |
 | `ItemKind` | `[item]` | |
 | 깊은 숲 칸의 수관 | `[canopy]` | `Nat_Canopy_A/B/C` — 칸마다 하나, 2D와 같은 두 겹 침엽수(삼각형 52~62개) |
+| 집 안 가구 `Furniture` | `[interior]` | `Int_*`(+ 이미 있는 `Prp_*`). 원점 = 바닥 면 가운데, 게임이 바닥 높이 0.16만큼 올린다 |
+| 속이 빈 집 | `[house.parts]` | `Bld_House_<WxD>_Shell` + `_Front_L/C/R` + `_Roof` (+ `_Ruined_…`). 셋을 겹치면 지금 집과 바깥이 같다 |
 
 장식용(배치 코드가 아직 없는 것): 덤불 · 꽃 · 갈대 · 버섯 · 바위 다섯 종 · 그루터기 · 통나무 ·
 우물 · 화톳불 · 횃불 · 무덤 둘 · 부서진 수레 · 건초더미 · 까마귀 둘.

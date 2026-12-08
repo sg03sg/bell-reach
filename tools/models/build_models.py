@@ -39,6 +39,7 @@ from mathutils import Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import fx      # noqa: E402
+import interior  # noqa: E402
 import mobs    # noqa: E402
 import rig     # noqa: E402
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -1728,7 +1729,7 @@ ITEM_KINDS = [
 
 
 # 리그 없는 메시의 분류 — 분류마다 Env_<분류>.glb 하나
-STATIC_FOLDERS = ("Building", "Nature", "Ground", "Prop", "Item", "Creature", "Effect", "Pickup", "Marker")
+STATIC_FOLDERS = ("Building", "Nature", "Ground", "Prop", "Item", "Creature", "Effect", "Pickup", "Marker", "Interior")
 
 
 def collect_builders():
@@ -1833,7 +1834,8 @@ def collect_builders():
 
 	add("Crt_Crow_Perched", "Creature", lambda m: crow_body(m, False))
 	add("Crt_Crow_Flying", "Creature", lambda m: crow_body(m, True))
-	out += fx.builders()     # 발사체 · 효과 · 줍는 것 · 머리 위 표식 · 숲의 수관 — 늘 맨 뒤에
+	out += fx.builders()     # 발사체 · 효과 · 줍는 것 · 머리 위 표식 · 숲의 수관
+	out += interior.builders(sys.modules[__name__])   # 집 안 가구 · 속이 빈 집 조각 (Models/Interior/README.md)
 	return out
 
 
@@ -2075,6 +2077,21 @@ def write_parts(path, stats, mob_rigs, rigs=()):
 	w("[decor]           # Decor 순서 키 메시   — Cloth_Main은 그 사람의 직업 빛깔")
 	for i, (key, mesh) in enumerate(DECOR_KINDS):
 		w("%d  %s  %s" % (i, key, mesh))
+	w("")
+	w("[interior]        # 게임의 Furniture(Interior.h 순서) 메시   — 원점 = 바닥 면 가운데, +Z가 방 안쪽. 게임이 바닥 높이 0.16만큼 올린다")
+	for key, mesh in interior.FURNITURE_KINDS:
+		w("%-11s %s" % (key, mesh))
+	w("")
+	w("[interior.next]   # 아직 배치 코드가 없는 가구 — 명세(Models/Interior/README.md) §5")
+	w("  ".join(interior.FURNITURE_NEXT))
+	w("")
+	w("[house.parts]     # 가로칸 세로칸 무너짐(0|1) 벽 앞벽(문 왼쪽) 앞벽(가운데) 앞벽(오른쪽) 지붕")
+	w("# 셋을 겹치면 [house]의 메시와 바깥 모양이 같다. 벽 안쪽 면은 충돌 벽과 같은 자리(발자국에서 0.1875 안쪽),")
+	w("# 앞벽의 문 구멍은 폭 0.8125(26px) · 높이 바닥에서 1.12. 들어가면 지붕은 통째로 감추고 벽만 0.62 위를 자른다")
+	for (W, D) in HOUSE_SIZES:
+		for ruined in (False, True):
+			n = interior.house_piece_names(W, D, ruined)
+			w("%d %d %d  %s  %s  %s  %s  %s" % (W, D, int(ruined), n["shell"], n["front"][-1], n["front"][0], n["front"][1], n["roof"]))
 	w("")
 	w("[canopy]          # 메시들   — 깊은 숲(타일 6) 칸마다 하나를 칸 좌표로 골라 세운다. Nat_Woods보다 가볍다(2D DrawCanopy와 같은 두 겹)")
 	w("  ".join(fx.CANOPY))
@@ -2334,6 +2351,83 @@ def render_sheet(cam, col, path, res, rot_deg=(62.0, 0.0, 0.0)):
 	bpy.ops.render.render(write_still=True)
 
 
+def build_interior_previews(objs, mats, cache, looks, cols):
+	"""집 안 미리보기 두 장 — 가구(사람 하나를 옆에 세워 크기를 본다)와, 집 조각(원래 집 · 조각을 겹친 집 · 들어간 집)."""
+	def put(name, col, loc, yaw=0.0, tint=None):
+		ob = bpy.data.objects.new("Pv." + name, objs[name].data)
+		ob.location = loc
+		ob.rotation_euler = (0.0, 0.0, yaw)
+		col.objects.link(ob)
+		for i, slot in enumerate(ob.material_slots):
+			base = ob.data.materials[i].name
+			if tint and base in tint:
+				slot.link = "OBJECT"
+				slot.material = tinted_material(mats, cache, base, tint[base])
+		return ob
+
+	def put_cut(name, col, loc, height=0.62):
+		# 게임처럼 들어간 집의 벽을 높이 0.62(Interior::kCutHeight) 위로 잘라 낸 복사본
+		me = objs[name].data.copy()
+		bm = bmesh.new()
+		bm.from_mesh(me)
+		bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0.0, 0.0, height),
+		                       plane_no=(0.0, 0.0, 1.0), clear_outer=True)
+		bm.to_mesh(me)
+		bm.free()
+		ob = bpy.data.objects.new("Pv.cut." + name, me)
+		ob.location = loc
+		col.objects.link(ob)
+		return ob
+
+	room_tint = {"Cloth_Main": 25, "Cloth_Sub": 18}     # 미리보기용 집주인 빛깔(포도주색) · 테두리(삼베)
+	person = next((l for l in looks if l["key"] == "Commoner_M1"), None)
+
+	col = new_collection("Interior_Furniture")
+	cols["Interior"] = col
+	x = 0.0
+	for name, _, sx, sz, h in interior.FURNITURE:
+		put(name, col, (x + sx / 2, 90.0, 0.0), tint=room_tint)
+		label(name.split("_", 1)[1], (x + sx / 2, 89.4, 0.0), col, 0.09)
+		x += sx + 0.35
+		if name == "Int_Rug" and person:
+			place_look(person, objs, mats, cache, (x + 0.2, 90.0, 0.0), col)   # 키 1.2의 사람 — 크기 비교
+			x += 0.9
+
+	col = new_collection("House_Rooms")
+	cols["Rooms"] = col
+	y = 110.0
+	for (W, D) in ((4, 3), (3, 2)):
+		n = interior.house_piece_names(W, D, False)
+		r = interior.house_piece_names(W, D, True)
+		x = 0.0
+		step = W + 1.2
+		put("Bld_House_%dx%d" % (W, D), col, (x, y, 0.0))                       # 원래 집
+		label("Bld_House_%dx%d" % (W, D), (x, y - D / 2 - 0.5, 0.0), col, 0.18)
+		x += step
+		for name in (n["shell"], n["front"][0], n["roof"]):                     # 조각을 겹친 집 — 바깥이 같아야 한다
+			put(name, col, (x, y, 0.0))
+		label("Shell + Front_C + Roof", (x, y - D / 2 - 0.5, 0.0), col, 0.18)
+		x += step
+		for name in (n["shell"], n["front"][-1]):                               # 들어간 집 — 지붕을 감추고 벽을 잘랐다
+			put_cut(name, col, (x, y, 0.0))
+		for name, fx_, fz, yaw in interior.layout(W, D, -1, 1.0):
+			put(name, col, (x + fx_, y - fz, interior.FLOOR_TOP), yaw, room_tint)
+		if person:
+			rx, rz = 1.0 * (W * 0.5 - interior.WALL_IN - 0.65), -D * 0.5 + interior.WALL_IN + 0.85
+			place_look(person, objs, mats, cache, (x + rx, y - rz, interior.FLOOR_TOP), col)
+		label("Shell + Front_L, cut at 0.62", (x, y - D / 2 - 0.5, 0.0), col, 0.18)
+		x += step
+		for name in (r["shell"], r["front"][0], r["roof"]):                     # 폐가
+			put(name, col, (x, y, 0.0))
+		label("Ruined", (x, y - D / 2 - 0.5, 0.0), col, 0.18)
+		x += step
+		for name in (r["shell"], r["front"][1]):
+			put_cut(name, col, (x, y, 0.0))
+		put("Int_HearthCold", col, (x - (W * 0.5 - interior.WALL_IN - 0.32), y - (-D * 0.5 + interior.WALL_IN + 0.2), interior.FLOOR_TOP))
+		label("Ruined, cut at 0.62", (x, y - D / 2 - 0.5, 0.0), col, 0.18)
+		y += D + 2.5
+
+
 def build_rigs(mats, objs, looks):
 	"""뼈대 여덟 개(사람 + 몹 일곱)를 만들고 애니메이션을 굽고 내보낸다."""
 	meshes = {name: ob.data for name, ob in objs.items()}
@@ -2394,6 +2488,9 @@ def main():
 		tris = write_obj(ob, os.path.join(OUT_MODELS, folder, name + ".obj"))
 		stats.append((name, "%s/%s.obj" % (folder, name), tris))
 
+	bad = interior.check_furniture({name: ob.data for name, ob in objs.items()})
+	print("검사 가구   " + ("  ".join(bad) if bad else "바닥 크기 · 높이 · 원점 · 삼각형 예산 이상 없음 (%d개)" % len(interior.FURNITURE)))
+
 	looks = read_looks()
 	rigs, mob_rigs, meshes = build_rigs(mats, objs, looks)
 	for c, r in mob_rigs:
@@ -2441,6 +2538,8 @@ def main():
 
 	cols["Fx"] = new_collection("Effects_Pickups_Markers")
 	layout_grid(by_folder["Effect"] + by_folder["Pickup"] + by_folder["Marker"], objs, cols["Fx"], (0, 75.0, 0), 9, 1.4, 2.0, size=0.1)
+	build_interior_previews(objs, mats, cache, looks, cols)
+
 	# 미리보기에서만 Cloth_Main(그때그때 칠하는 빛깔)을 보기 좋은 색으로 — 효과는 금빛, 체력 · 느낌표는 붉게
 	for name in by_folder["Effect"] + by_folder["Marker"]:
 		ob = objs[name]
@@ -2525,6 +2624,8 @@ def main():
 	render_sheet(cam, cols["Building"], os.path.join(prev, "buildings.jpg"), (2800, 900))
 	render_sheet(cam, cols["World"], os.path.join(prev, "nature_props_items.jpg"), (2400, 1600))
 	render_sheet(cam, cols["Fx"], os.path.join(prev, "effects_pickups_markers.jpg"), (2400, 1400))
+	render_sheet(cam, cols["Interior"], os.path.join(prev, "interior_furniture.jpg"), (2400, 1000))
+	render_sheet(cam, cols["Rooms"], os.path.join(prev, "house_rooms.jpg"), (2400, 1500), rot_deg=(55.0, 0.0, 0.0))
 	anim_dir = os.path.join(prev, "anim")
 	os.makedirs(anim_dir, exist_ok=True)
 	for r, col in sheet_cols:

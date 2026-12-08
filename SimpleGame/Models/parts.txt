@@ -156,6 +156,7 @@ Env_Creature.glb  Creature/*.obj와 같은 메시들 — 리그 없음, 모두 �
 Env_Effect.glb  Effect/*.obj와 같은 메시들 — 리그 없음, 모두 원점
 Env_Pickup.glb  Pickup/*.obj와 같은 메시들 — 리그 없음, 모두 원점
 Env_Marker.glb  Marker/*.obj와 같은 메시들 — 리그 없음, 모두 원점
+Env_Interior.glb  Interior/*.obj와 같은 메시들 — 리그 없음, 모두 원점
 
 [mob]             # 인덱스 키 종류 메시파일 뼈대파일 털(Fur) 털(FurSub)  — 털은 [palette.fur]
 0  Wolf  predator  Mob/Wolf.obj  Anim/Wolf.anim  0  1   # 늑대
@@ -294,6 +295,36 @@ StoneCorner  Bld_Wall_Stone_Corner
 3  Banner  Prp_Banner
 4  Bench  Prp_Bench
 5  Crates  Prp_Crates
+
+[interior]        # 게임의 Furniture(Interior.h 순서) 메시   — 원점 = 바닥 면 가운데, +Z가 방 안쪽. 게임이 바닥 높이 0.16만큼 올린다
+Bed         Int_Bed
+Table       Int_Table
+Chair       Int_Chair
+Shelf       Int_Shelf
+Hearth      Int_Hearth
+HearthCold  Int_HearthCold
+Rug         Int_Rug
+Barrel      Prp_Barrel
+Crate       Prp_Crate
+Crates      Prp_Crates
+Bench       Prp_Bench
+Supply      Prp_Supply
+Rubble      Prp_Rubble
+
+[interior.next]   # 아직 배치 코드가 없는 가구 — 명세(Models/Interior/README.md) §5
+Int_Counter  Int_Anvil  Int_WeaponRack  Int_HerbRack  Int_Desk  Int_Cauldron  Int_Cradle  Int_Wardrobe
+
+[house.parts]     # 가로칸 세로칸 무너짐(0|1) 벽 앞벽(문 왼쪽) 앞벽(가운데) 앞벽(오른쪽) 지붕
+# 셋을 겹치면 [house]의 메시와 바깥 모양이 같다. 벽 안쪽 면은 충돌 벽과 같은 자리(발자국에서 0.1875 안쪽),
+# 앞벽의 문 구멍은 폭 0.8125(26px) · 높이 바닥에서 1.12. 들어가면 지붕은 통째로 감추고 벽만 0.62 위를 자른다
+3 2 0  Bld_House_3x2_Shell  Bld_House_3x2_Front_L  Bld_House_3x2_Front_C  Bld_House_3x2_Front_R  Bld_House_3x2_Roof
+3 2 1  Bld_House_3x2_Ruined_Shell  Bld_House_3x2_Ruined_Front_L  Bld_House_3x2_Ruined_Front_C  Bld_House_3x2_Ruined_Front_R  Bld_House_3x2_Ruined_Roof
+3 3 0  Bld_House_3x3_Shell  Bld_House_3x3_Front_L  Bld_House_3x3_Front_C  Bld_House_3x3_Front_R  Bld_House_3x3_Roof
+3 3 1  Bld_House_3x3_Ruined_Shell  Bld_House_3x3_Ruined_Front_L  Bld_House_3x3_Ruined_Front_C  Bld_House_3x3_Ruined_Front_R  Bld_House_3x3_Ruined_Roof
+4 2 0  Bld_House_4x2_Shell  Bld_House_4x2_Front_L  Bld_House_4x2_Front_C  Bld_House_4x2_Front_R  Bld_House_4x2_Roof
+4 2 1  Bld_House_4x2_Ruined_Shell  Bld_House_4x2_Ruined_Front_L  Bld_House_4x2_Ruined_Front_C  Bld_House_4x2_Ruined_Front_R  Bld_House_4x2_Ruined_Roof
+4 3 0  Bld_House_4x3_Shell  Bld_House_4x3_Front_L  Bld_House_4x3_Front_C  Bld_House_4x3_Front_R  Bld_House_4x3_Roof
+4 3 1  Bld_House_4x3_Ruined_Shell  Bld_House_4x3_Ruined_Front_L  Bld_House_4x3_Ruined_Front_C  Bld_House_4x3_Ruined_Front_R  Bld_House_4x3_Ruined_Roof
 
 [canopy]          # 메시들   — 깊은 숲(타일 6) 칸마다 하나를 칸 좌표로 골라 세운다. Nat_Woods보다 가볍다(2D DrawCanopy와 같은 두 겹)
 Nat_Canopy_A  Nat_Canopy_B  Nat_Canopy_C
@@ -524,6 +555,61 @@ Ui_TalkSpark  Marker/Ui_TalkSpark.obj  16
 Nat_Canopy_A  Nature/Nat_Canopy_A.obj  52
 Nat_Canopy_B  Nature/Nat_Canopy_B.obj  52
 Nat_Canopy_C  Nature/Nat_Canopy_C.obj  62
+Int_Bed  Interior/Int_Bed.obj  168
+Int_Table  Interior/Int_Table.obj  186
+Int_Chair  Interior/Int_Chair.obj  72
+Int_Shelf  Interior/Int_Shelf.obj  288
+Int_Hearth  Interior/Int_Hearth.obj  188
+Int_HearthCold  Interior/Int_HearthCold.obj  188
+Int_Rug  Interior/Int_Rug.obj  36
+Int_Counter  Interior/Int_Counter.obj  300
+Int_Anvil  Interior/Int_Anvil.obj  92
+Int_WeaponRack  Interior/Int_WeaponRack.obj  240
+Int_HerbRack  Interior/Int_HerbRack.obj  310
+Int_Desk  Interior/Int_Desk.obj  192
+Int_Cauldron  Interior/Int_Cauldron.obj  186
+Int_Cradle  Interior/Int_Cradle.obj  200
+Int_Wardrobe  Interior/Int_Wardrobe.obj  160
+Bld_House_3x2_Shell  Building/Bld_House_3x2_Shell.obj  504
+Bld_House_3x2_Front_L  Building/Bld_House_3x2_Front_L.obj  180
+Bld_House_3x2_Front_C  Building/Bld_House_3x2_Front_C.obj  204
+Bld_House_3x2_Front_R  Building/Bld_House_3x2_Front_R.obj  180
+Bld_House_3x2_Roof  Building/Bld_House_3x2_Roof.obj  124
+Bld_House_3x2_Ruined_Shell  Building/Bld_House_3x2_Ruined_Shell.obj  608
+Bld_House_3x2_Ruined_Front_L  Building/Bld_House_3x2_Ruined_Front_L.obj  168
+Bld_House_3x2_Ruined_Front_C  Building/Bld_House_3x2_Ruined_Front_C.obj  192
+Bld_House_3x2_Ruined_Front_R  Building/Bld_House_3x2_Ruined_Front_R.obj  168
+Bld_House_3x2_Ruined_Roof  Building/Bld_House_3x2_Ruined_Roof.obj  60
+Bld_House_3x3_Shell  Building/Bld_House_3x3_Shell.obj  564
+Bld_House_3x3_Front_L  Building/Bld_House_3x3_Front_L.obj  180
+Bld_House_3x3_Front_C  Building/Bld_House_3x3_Front_C.obj  204
+Bld_House_3x3_Front_R  Building/Bld_House_3x3_Front_R.obj  180
+Bld_House_3x3_Roof  Building/Bld_House_3x3_Roof.obj  124
+Bld_House_3x3_Ruined_Shell  Building/Bld_House_3x3_Ruined_Shell.obj  668
+Bld_House_3x3_Ruined_Front_L  Building/Bld_House_3x3_Ruined_Front_L.obj  168
+Bld_House_3x3_Ruined_Front_C  Building/Bld_House_3x3_Ruined_Front_C.obj  192
+Bld_House_3x3_Ruined_Front_R  Building/Bld_House_3x3_Ruined_Front_R.obj  168
+Bld_House_3x3_Ruined_Roof  Building/Bld_House_3x3_Ruined_Roof.obj  60
+Bld_House_4x2_Shell  Building/Bld_House_4x2_Shell.obj  516
+Bld_House_4x2_Front_L  Building/Bld_House_4x2_Front_L.obj  216
+Bld_House_4x2_Front_C  Building/Bld_House_4x2_Front_C.obj  240
+Bld_House_4x2_Front_R  Building/Bld_House_4x2_Front_R.obj  216
+Bld_House_4x2_Roof  Building/Bld_House_4x2_Roof.obj  124
+Bld_House_4x2_Ruined_Shell  Building/Bld_House_4x2_Ruined_Shell.obj  620
+Bld_House_4x2_Ruined_Front_L  Building/Bld_House_4x2_Ruined_Front_L.obj  180
+Bld_House_4x2_Ruined_Front_C  Building/Bld_House_4x2_Ruined_Front_C.obj  204
+Bld_House_4x2_Ruined_Front_R  Building/Bld_House_4x2_Ruined_Front_R.obj  180
+Bld_House_4x2_Ruined_Roof  Building/Bld_House_4x2_Ruined_Roof.obj  60
+Bld_House_4x3_Shell  Building/Bld_House_4x3_Shell.obj  576
+Bld_House_4x3_Front_L  Building/Bld_House_4x3_Front_L.obj  216
+Bld_House_4x3_Front_C  Building/Bld_House_4x3_Front_C.obj  240
+Bld_House_4x3_Front_R  Building/Bld_House_4x3_Front_R.obj  216
+Bld_House_4x3_Roof  Building/Bld_House_4x3_Roof.obj  124
+Bld_House_4x3_Ruined_Shell  Building/Bld_House_4x3_Ruined_Shell.obj  680
+Bld_House_4x3_Ruined_Front_L  Building/Bld_House_4x3_Ruined_Front_L.obj  180
+Bld_House_4x3_Ruined_Front_C  Building/Bld_House_4x3_Ruined_Front_C.obj  204
+Bld_House_4x3_Ruined_Front_R  Building/Bld_House_4x3_Ruined_Front_R.obj  180
+Bld_House_4x3_Ruined_Roof  Building/Bld_House_4x3_Ruined_Roof.obj  60
 Mob_Wolf_Hips  Mob/Wolf.obj  60
 Mob_Wolf_Chest  Mob/Wolf.obj  102
 Mob_Wolf_Neck  Mob/Wolf.obj  66
