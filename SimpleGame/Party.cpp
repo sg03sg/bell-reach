@@ -64,8 +64,8 @@ std::string Game::HireAdventurer(VillagerActor* adventurer)
 
 void Game::UpdateParty()
 {
-	const int here = VillageOf(m_PlayerX, m_PlayerY);
-	const bool lit = BeaconBrightness(m_PlayerX, m_PlayerY) > 0.0f;
+	const int here = VillageOf(m_AnchorX, m_AnchorY);
+	const bool lit = BeaconBrightness(m_AnchorX, m_AnchorY) > 0.0f;   // 집 안이면 그 집 문 밖
 
 	for (size_t i = 0; i < m_Party.size();)
 	{

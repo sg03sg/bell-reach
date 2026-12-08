@@ -758,6 +758,33 @@ unsigned char World::TileAt(int tileX, int tileY) const
 	return ChunkAt(chunkX, chunkY).tiles[localY * kChunkTiles + localX];
 }
 
+const World::House* World::HouseAt(int tileX, int tileY) const
+{
+	// 집은 한 청크 안에만 지어진다(짓기 전에 청크 밖으로 넘치는지 본다). 그 청크의 집만 보면 된다.
+	const Chunk& chunk = ChunkAt(FloorDiv(tileX, kChunkTiles), FloorDiv(tileY, kChunkTiles));
+	for (const House& house : chunk.houses)
+	{
+		if (tileX >= house.tileX && tileX < house.tileX + house.width
+		 && tileY >= house.tileY && tileY < house.tileY + house.depth)
+		{
+			return &house;
+		}
+	}
+	return nullptr;
+}
+
+float World::HouseDoorX(const House& house)
+{
+	const float tile = static_cast<float>(kTilePixels);
+	const float centerX = (house.tileX + house.width * 0.5f) * tile;
+	return centerX + static_cast<float>(house.door) * (house.width * 0.5f - 0.55f) * tile;
+}
+
+long long World::HouseKey(const House& house)
+{
+	return (static_cast<long long>(house.tileY) << 32) | static_cast<long long>(static_cast<unsigned int>(house.tileX));
+}
+
 bool World::IsBlocked(int tileX, int tileY) const
 {
 	const unsigned char tile = TileAt(tileX, tileY);

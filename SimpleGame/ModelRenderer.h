@@ -8,6 +8,7 @@
 #include "ModelData.h"
 
 class Renderer;
+enum class Furniture : unsigned char;
 
 //
 // 3D 모델을 그린다.
@@ -56,6 +57,8 @@ struct ModelParams
 	float glow = 0.0f;               // 통째로 이만큼 빛나게(울린 종). 0이면 재질대로
 	float emissiveScale = 1.0f;      // 재질이 빛나는 곳의 세기에 곱한다(등불 · 불꽃)
 	float windowFlicker = 1.0f;      // 켜진 창의 깜빡임. colors.windowsLit일 때만 쓴다
+	float cutHeight = 1000.0f;       // 이 높이(타일)보다 위는 그리지 않는다 — 플레이어가 들어간 집의 지붕과 벽 윗부분
+	float lift = 0.0f;               // 땅에서 이만큼(타일) 올려 세운다 — 집 안 마룻바닥 위의 사람
 };
 
 class ModelRenderer
@@ -92,6 +95,8 @@ public:
 	// ── 모델 ──
 	// 처음 쓸 때 GPU에 올린다. 없으면 NULL.
 	const ModelAsset* NpcAsset(const std::string& lookKey);
+	// 집 안 가구. 모델이 있는 것은 그 모델을, 없는 것은 상자를 쌓아 만든다(Interior.h)
+	const ModelAsset* FurnitureAsset(Furniture kind);
 	const ModelAsset* MobAsset(const std::string& mobKey);
 	const ModelAsset* MeshAsset(const std::string& meshName);
 
@@ -128,6 +133,7 @@ private:
 		float eye[3] = { 0.0f, 0.0f, 0.0f };
 		float eyeGlow = 0.0f;
 		float darkness = 0.0f;
+		float cutHeight = 1000.0f;
 	};
 
 	ModelAsset* Build(const std::string& key, const std::vector<DrawPart>& parts, const Rig* rig);
@@ -143,7 +149,7 @@ private:
 	struct Locations
 	{
 		int parts = -1, viewProj = -1, slot = -1, flame = -1, windowLit = -1, windowGlow = -1;
-		int eyeColor = -1, eyeGlow = -1, frozen = -1, darkness = -1, glow = -1;
+		int eyeColor = -1, eyeGlow = -1, frozen = -1, darkness = -1, glow = -1, cutHeight = -1;
 		int lightDir = -1, ambient = -1, shade = -1, warmth = -1, flash = -1, emissiveScale = -1;
 	};
 	Locations m_Loc;
@@ -158,6 +164,8 @@ private:
 	float m_ViewProj[16];
 
 	std::unordered_map<std::string, std::unique_ptr<ModelAsset> > m_Assets;
+	// 코드로 만든 메시(가구). ModelAsset의 파트가 가리키므로 렌더러가 끝까지 들고 있는다
+	std::vector<std::unique_ptr<ModelMesh> > m_ProceduralMeshes;
 	std::vector<Item> m_Items;
 	std::vector<float> m_Matrices;     // 파트마다 3x4(열 우선 Mat4의 위 세 행을 행 우선으로)
 	int m_LastDrawCalls = 0;

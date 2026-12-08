@@ -9,6 +9,7 @@
 in vec3  v_Color;
 in vec3  v_Normal;
 in float v_Emissive;
+in float v_Height;
 
 uniform vec3  u_LightDir;      // 빛이 오는 쪽(정규화)
 uniform float u_Ambient;       // 빛이 안 닿는 면의 밝기
@@ -17,12 +18,18 @@ uniform float u_Shade;
 uniform float u_Warmth;
 uniform float u_Flash;         // 맞은 순간 하얗게
 uniform float u_EmissiveScale; // 빛나는 곳의 세기에 곱한다(등불 · 불꽃이 일렁이게)
+uniform float u_CutHeight;     // 이보다 높은 곳은 그리지 않는다 — 플레이어가 들어간 집을 위에서 들여다보게
 
 layout(location = 0) out vec4 FragColor;
 layout(location = 1) out vec4 EmissiveColor;
 
 void main()
 {
+	if (v_Height > u_CutHeight)
+	{
+		discard;
+	}
+
 	if (v_Emissive > 0.0)
 	{
 		vec3 glowing = mix(v_Color, vec3(1.0), u_Flash);
@@ -31,7 +38,9 @@ void main()
 		return;
 	}
 
-	float diffuse = max(dot(normalize(v_Normal), u_LightDir), 0.0);
+	// 잘라 낸 집은 벽의 안쪽 면(바깥을 향한 법선의 뒷면)이 보인다. 그 집만 양면으로 빛을 받게 한다
+	float facing = dot(normalize(v_Normal), u_LightDir);
+	float diffuse = (u_CutHeight < 100.0) ? abs(facing) * 0.85 : max(facing, 0.0);
 	float light = u_Ambient + (1.0 - u_Ambient) * diffuse;
 
 	vec3 color = mix(v_Color, u_Flame, u_Warmth) * (u_Shade * light);

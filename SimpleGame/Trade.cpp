@@ -154,7 +154,13 @@ VillagerActor* Game::RichestVillagerNear(float worldX, float worldY, float radiu
 	{
 		VillagerActor* villager = m_Villagers[i];
 		if (villager->Id() == excludeId || villager->IsDead() || villager->Gold() <= bestGold
-		    || villager->Village() != village || villager->Trip() >= 0 || villager->IsHired())
+		    || villager->Village() != village || villager->Trip() >= 0 || villager->IsHired()
+		    || villager->IsIndoors() || villager->HasPath())
+		{
+			continue;
+		}
+		// 친한 사람의 주머니는 털지 않는다
+		if (excludeId >= 0 && Bond(excludeId, villager->Id()) >= 60)
 		{
 			continue;
 		}
@@ -223,7 +229,7 @@ void Game::PlaceDecoration(VillagerActor* owner, int index)
 		const float x = owner->HomeX() + std::cos(angle) * reach;
 		const float y = owner->HomeY() + std::sin(angle) * reach * 0.8f;
 
-		if (IsBodyBlocked(x, y, 10.0f))
+		if (IsBodyBlocked(x, y, 10.0f) || IsIndoors(x, y))
 		{
 			continue;
 		}
@@ -259,6 +265,15 @@ VillagerActor* Game::FindTalkableVillager() const
 		// 함께 다니는 모험가는 늘 곁에 있어서, 말을 걸 수 있게 두면 종을 당기려던
 		// Space가 거래 창을 연다. 돌려보내는 것은 가방(I)의 파티 칸에서 한다.
 		if (villager->IsDead() || villager->IsHired())
+		{
+			continue;
+		}
+		// 벽 너머에서는 말을 걸 수 없다 — 같은 집 안이거나 둘 다 밖이어야 한다
+		// 문을 사이에 두고는 말을 걸 수 없다 — 둘 다 바깥이거나 같은 방이어야 한다
+		const World::House* theirs = HouseAtWorld(villager->WorldX(), villager->WorldY());
+		const World::House* mine = HouseAtWorld(m_PlayerX, m_PlayerY);
+		if ((theirs == NULL) != (mine == NULL)
+		    || (theirs != NULL && World::HouseKey(*theirs) != World::HouseKey(*mine)))
 		{
 			continue;
 		}
@@ -494,8 +509,8 @@ void Game::TellNextVillage(VillagerActor* informant)
 
 	const Regions::Region region = m_Regions.At(regionX, regionY);
 	const std::string who = WakeScript(static_cast<int>(region.personSeed)).speaker;
-	const char* direction = Compass(TileToWorld(region.towerTileX) - m_PlayerX,
-	                                TileToWorld(region.towerTileY) - m_PlayerY);
+	const char* direction = Compass(TileToWorld(region.towerTileX) - m_AnchorX,
+	                                TileToWorld(region.towerTileY) - m_AnchorY);
 
 	reply(std::to_string(target + 1) + "번째 마을은 " + direction + "이네. "
 	      + who + SubjectParticle(who) + " 굳어 있고, 종탑지기가 "

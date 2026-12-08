@@ -44,6 +44,11 @@ double g_PreviousTime = 0.0;
 bool g_ShotMode = false;
 const char* g_ShotPath = NULL;
 float g_ShotElapsed = 0.0f;
+bool g_ShotHouse = false;   // --shot-house: 걷지 않고 집 안에 들어가 찍는다
+bool g_ShotNight = false;   // --shot-night: 밤으로 돌리고 집 사람을 재운다
+bool g_Shot2D = false;      // --shot-2d: 3D 모델을 끄고 찍는다
+int g_ShotSearch = 0;       // --shot-search: 둘째 마을의 단서가 있는 집 · --shot-sleeper: 굳은 사람이 있는 집
+bool g_ShotStaged = false;
 
 void SaveFramebuffer(const char* path)
 {
@@ -211,7 +216,30 @@ void Idle(void)
 	if (g_ShotMode)
 	{
 		g_ShotElapsed += deltaSeconds;
-		DriveScriptedWalk(g_ShotElapsed);
+		if (g_ShotHouse || g_ShotSearch != 0)
+		{
+			// 모델은 첫 그림에서 준비된다. 조금 기다렸다가 한 번만 자리를 잡는다
+			if (!g_ShotStaged && g_ShotElapsed > 0.3f)
+			{
+				g_ShotStaged = true;
+				if (g_ShotSearch != 0)
+				{
+					g_Game.DebugSearchHouse(g_ShotSearch == 2);
+				}
+				else
+				{
+					g_Game.DebugEnterHouse(g_ShotNight);
+				}
+				if (g_Shot2D && g_Game.IsModelsOn())
+				{
+					g_Game.ToggleModels();
+				}
+			}
+		}
+		else
+		{
+			DriveScriptedWalk(g_ShotElapsed);
+		}
 	}
 
 	g_Game.Update(deltaSeconds, g_Input);
@@ -466,6 +494,11 @@ int main(int argc, char **argv)
 
 	for (int i = 1; i < argc; ++i)
 	{
+		if (std::strcmp(argv[i], "--shot-house") == 0) { g_ShotHouse = true; }
+		if (std::strcmp(argv[i], "--shot-night") == 0) { g_ShotNight = true; }
+		if (std::strcmp(argv[i], "--shot-2d") == 0)    { g_Shot2D = true; }
+		if (std::strcmp(argv[i], "--shot-search") == 0)  { g_ShotSearch = 1; }
+		if (std::strcmp(argv[i], "--shot-sleeper") == 0) { g_ShotSearch = 2; }
 		if (std::strcmp(argv[i], "--nobatch") == 0)
 		{
 			g_StartBatching = false;

@@ -100,6 +100,12 @@ void PlayerActor::Walk(const ActorContext& context)
 	{
 		return context.game->IsBodyBlocked(px, py, kPlayerHalfSize);
 	};
+	// 이미 무엇인가에 낀 채라면(가구가 바뀌었거나 문으로 들어선 자리가 막혔다) 빠져나올 수 있게 그냥 걷는다
+	if (blocked(x, y))
+	{
+		SetPosition(x + dx, y + dy);
+		return;
+	}
 	if (!blocked(x + dx, y)) { x += dx; }
 	if (!blocked(x, y + dy)) { y += dy; }
 
@@ -530,6 +536,12 @@ void CompanionActor::Behave(const ActorContext& context)
 	{
 		return;
 	}
+	// 플레이어가 문을 지났다(집 안과 바깥은 이어져 있지 않다). 뒤따라 문을 지난다
+	if (Game::InPocketBand(targetY) != Game::InPocketBand(WorldY()))
+	{
+		SetPosition(targetX, targetY);
+		return;
+	}
 
 	const float dx = targetX - WorldX();
 	const float dy = targetY - WorldY();
@@ -748,7 +760,7 @@ namespace
 			const float stretch = VillageLane() / std::max(std::fabs(c), std::fabs(s));
 			const float x = board.villageX + c * stretch;
 			const float y = board.villageY + s * stretch;
-			if (!game->IsBodyBlocked(x, y, kVillagerHalfSize))
+			if (!game->IsBodyBlocked(x, y, kVillagerHalfSize) && !game->IsIndoors(x, y))
 			{
 				outX = x;
 				outY = y;
@@ -772,6 +784,7 @@ namespace
 	bool IsInParty(BT::Blackboard& board)        { return Self(board)->IsHired(); }
 	bool IsResting(BT::Blackboard& board)        { return board.timer > 0.0f; }
 	bool HasSomewhereToGo(BT::Blackboard& board) { return board.hasTarget; }
+	bool IsAtHome(BT::Blackboard& board)         { return Self(board)->IsIndoors(); }
 
 	// ── 행동 ──
 
@@ -891,6 +904,17 @@ namespace
 			board.activity = "집으로 간다";
 		}
 
+		// 길은 바깥에 나 있는데 아직 집 안이다 — 문을 나선다
+		if (Game::InPocketBand(self->WorldY()) && !Game::InPocketBand(y))
+		{
+			float outX = self->WorldX();
+			float outY = self->WorldY();
+			if (board.context->game->StepOutside(outX, outY))
+			{
+				self->SetPosition(outX, outY);
+			}
+			return BT::Status::Running;
+		}
 		if (Distance(self->WorldX(), self->WorldY(), x, y) <= kArriveRange)
 		{
 			self->AdvanceWaypoint();
@@ -935,6 +959,12 @@ namespace
 		return BT::Status::Running;
 	}
 
+	// 제 집 안에 있다. 낮이면 쉬다가 나서고, 밤이면 잔다.
+	BT::Status RestIndoors(BT::Blackboard& board)
+	{
+		return Self(board)->StayIndoors(*board.context);
+	}
+
 	// 하던 일을 멈추고 플레이어 쪽을 본다. 가까이 있는 동안 계속.
 	BT::Status LookAtPlayer(BT::Blackboard& board)
 	{
@@ -952,6 +982,8 @@ namespace
 		case VillagerActor::Errand::Decorate: return "꾸민다";
 		case VillagerActor::Errand::Shop:     return "장을 본다";
 		case VillagerActor::Errand::Doctor:   return "치료받는다";
+		case VillagerActor::Errand::Chat:     return "이야기한다";
+		case VillagerActor::Errand::Repair:   return "폐가를 고친다";
 		case VillagerActor::Errand::Tend:
 			return ProfessionOf(self->GetProfession()).shop ? "장사한다" : "일한다";
 		default:                              return "쉰다";
@@ -968,6 +1000,8 @@ namespace
 		case VillagerActor::Errand::Shop:     return "장 보러 간다";
 		case VillagerActor::Errand::Doctor:   return "의사에게 간다";
 		case VillagerActor::Errand::Steal:    return "슬금슬금 다가간다";
+		case VillagerActor::Errand::Chat:     return "말 걸러 간다";
+		case VillagerActor::Errand::Repair:   return "폐가를 고치러 간다";
 		case VillagerActor::Errand::Tend:     return "집으로 간다";
 		default:                              return "걷는다";
 		}
@@ -1121,6 +1155,7 @@ void VillagerActor::Relocate(int village, float villageX, float villageY,
 	m_Board.homeY = homeY;
 	m_HouseKey = houseKey;
 	m_Decorations = 0;   // 장식은 옛 집에 두고 왔다
+	m_RepairKey = -1;
 	ClearWantsMove();
 }
 
@@ -1375,6 +1410,25 @@ void VillagerActor::PickErrand(const ActorContext& context)
 		return;
 	}
 
+	// 밤이면 집에 들어가 잔다. 경비와 몇몇 기사 · 사냥꾼 · 좀도둑은 밤에도 밖에 있다
+	if (game->IsNight() && !KeepsNightWatch() && EnterHome(context, true))
+	{
+		return;
+	}
+
+	// 마을이 고치기로 한 폐가 — 다 고쳐질 때까지 일하러 간다
+	if (m_RepairKey >= 0)
+	{
+		float x = 0.0f;
+		float y = 0.0f;
+		if (game->RepairSpot(m_Village, m_RepairKey, x, y))
+		{
+			SetErrand(Errand::Repair, x, y);
+			return;
+		}
+		m_RepairKey = -1;
+	}
+
 	if (m_Health < MaxHealth() * 0.6f && m_Profession != Profession::Doctor
 	    && m_Gold >= Prices::kVillagerDoctor)
 	{
@@ -1403,6 +1457,18 @@ void VillagerActor::PickErrand(const ActorContext& context)
 			m_Board.patrolling = false;
 			m_Board.timer = game->RandomRange(4.0f, 9.0f);
 		}
+		return;
+	}
+
+	// 이웃에게 말을 건다. 가까운 사람일수록 자주
+	if (game->Roll(22) && PickChat(context))
+	{
+		return;
+	}
+
+	// 낮에도 가끔 집에 들어가 쉰다
+	if (!game->IsNight() && game->Roll(6) && EnterHome(context, false))
+	{
 		return;
 	}
 
@@ -1468,7 +1534,7 @@ void VillagerActor::PickErrand(const ActorContext& context)
 		const float reach = game->RandomRange(m_Board.wanderRadius * 0.25f, m_Board.wanderRadius);
 		const float x = HomeX() + std::cos(angle) * reach;
 		const float y = HomeY() + std::sin(angle) * reach;
-		if (!game->IsBodyBlocked(x, y, kVillagerHalfSize))
+		if (!game->IsBodyBlocked(x, y, kVillagerHalfSize) && !game->IsIndoors(x, y))
 		{
 			SetErrand(Errand::Stroll, x, y);
 			return;
@@ -1534,6 +1600,26 @@ void VillagerActor::DoErrand(const ActorContext& context)
 		TrySteal(context);
 		break;
 
+	case Errand::Chat:
+	{
+		VillagerActor* other = game->FindVillager(m_Board.errandWith);
+		if (other != NULL && other->CanChat() && Distance(WorldX(), WorldY(), other->WorldX(), other->WorldY()) < 60.0f)
+		{
+			game->Converse(this, other);   // 둘 다 마주 서서 이야기한다(BeginChat · JoinChat)
+		}
+		else
+		{
+			m_Board.errand = static_cast<int>(Errand::None);
+			m_Board.timer = game->RandomRange(0.8f, 1.6f);   // 상대가 바빠졌다
+		}
+		break;
+	}
+
+	case Errand::Repair:
+		game->AddRepairWork(m_Village, m_RepairKey, 1.0f);
+		m_Board.timer = game->RandomRange(6.0f, 9.0f);
+		break;
+
 	default:
 		m_Board.timer = game->RandomRange(1.2f, 3.5f);
 		break;
@@ -1558,6 +1644,7 @@ void VillagerActor::TrySteal(const ActorContext& context)
 	}
 
 	game->NoteTheft(m_Village);
+	game->AddBond(m_Id, mark->Id(), -35);   // 들키든 안 들키든 사이는 틀어진다(눈치는 챈다)
 
 	m_Stolen += amount;
 	m_StolenFrom = mark->Id();
@@ -1604,6 +1691,189 @@ void VillagerActor::Hire(int untilVillage, int slot)
 	EndQuarrel();
 	ClearWantsMove();
 	ClearPath();
+	m_Indoors = false;
+	m_Sleeping = false;
+	m_EnteringHome = false;
+	m_RepairKey = -1;
+}
+
+// ═══ 집 안 · 이웃 사이 · 폐가 고치기 ══════════════════════════════
+
+bool VillagerActor::KeepsNightWatch() const
+{
+	switch (m_Profession)
+	{
+	case Profession::Guard:  return true;
+	case Profession::Knight:
+	case Profession::Hunter: return (m_Look % 2u) == 0u;
+	default:                 return m_Thief && (m_Look % 3u) == 0u;   // 밤을 틈타는 좀도둑
+	}
+}
+
+bool VillagerActor::EnterHome(const ActorContext& context, bool sleep)
+{
+	if (m_HouseKey < 0 || m_Indoors || !context.game->SendIndoors(this))
+	{
+		return false;
+	}
+	m_EnteringHome = true;
+	m_SleepWanted = sleep;
+	m_Board.errand = static_cast<int>(Errand::None);
+	m_Board.patrolling = false;
+	return true;
+}
+
+void VillagerActor::SettleIndoors(const ActorContext& context)
+{
+	if (!m_EnteringHome || HasPath())
+	{
+		return;
+	}
+	m_EnteringHome = false;
+	// 문 앞에 닿았으면 방 안 침대 앞으로 들어선다
+	context.game->StepIndoors(this);
+	if (context.game->IsIndoors(WorldX(), WorldY()))
+	{
+		m_Indoors = true;
+		m_Sleeping = false;
+		m_IndoorTimer = m_SleepWanted ? context.game->RandomRange(2.0f, 5.0f)
+		                              : context.game->RandomRange(12.0f, 25.0f);
+	}
+	else
+	{
+		// 문을 못 찾았다(길이 막혔다). 한참 문 앞에서 쉬었다가 다시 해 본다 — 몇 초마다 헛걸음하지 않게
+		m_Board.errand = static_cast<int>(Errand::Tend);
+		m_Board.patrolling = false;
+		m_Board.timer = context.game->RandomRange(15.0f, 25.0f);
+	}
+}
+
+void VillagerActor::LeaveHome(const ActorContext& context)
+{
+	m_Indoors = false;
+	m_Sleeping = false;
+	context.game->SendOutdoors(this);
+}
+
+BT::Status VillagerActor::StayIndoors(const ActorContext& context)
+{
+	Game* game = context.game;
+	m_Board.hasTarget = false;
+	m_Board.patrolling = false;
+	m_Board.timer = 0.0f;
+
+	// 무슨 일로든 집 밖에 나와 있다(밀려났거나 원한을 품고 쫓아 나갔다)
+	if (!game->IsIndoors(WorldX(), WorldY()))
+	{
+		m_Indoors = false;
+		m_Sleeping = false;
+		return BT::Status::Failure;
+	}
+
+	const bool night = game->IsNight();
+	if (m_Sleeping)
+	{
+		m_Board.activity = "잔다";
+		if (!night)
+		{
+			// 날이 밝았다. 깨는 때가 사람마다 달라서 아침에 하나둘 문을 나선다
+			m_Sleeping = false;
+			m_IndoorTimer = game->RandomRange(2.0f, 16.0f);
+		}
+		return BT::Status::Running;
+	}
+
+	m_Board.activity = night ? "잘 채비를 한다" : "집에서 쉰다";
+	m_IndoorTimer -= context.deltaSeconds;
+	if (m_IndoorTimer > 0.0f)
+	{
+		return BT::Status::Running;
+	}
+	if (night && !KeepsNightWatch())
+	{
+		m_Sleeping = true;
+		return BT::Status::Running;
+	}
+	LeaveHome(context);
+	return BT::Status::Success;
+}
+
+void VillagerActor::DebugSleepAt(float worldX, float worldY)
+{
+	SetPosition(worldX, worldY);
+	ClearPath();
+	m_EnteringHome = false;
+	m_Indoors = true;
+	m_Sleeping = true;
+	m_Board.hasTarget = false;
+	m_Board.timer = 0.0f;
+}
+
+bool VillagerActor::CanChat() const
+{
+	const Errand errand = static_cast<Errand>(m_Board.errand);
+	return !IsBusy() && !IsDead() && !IsChatting() && errand != Errand::Steal && errand != Errand::Repair
+	    && m_Board.foe == NULL;
+}
+
+bool VillagerActor::JoinChat(int withId, float seconds)
+{
+	if (!CanChat())
+	{
+		return false;
+	}
+	BeginChat(withId, seconds);
+	return true;
+}
+
+void VillagerActor::BeginChat(int withId, float seconds)
+{
+	m_Board.errand = static_cast<int>(Errand::Chat);
+	m_Board.errandWith = withId;
+	m_Board.hasTarget = false;
+	m_Board.patrolling = false;
+	m_Board.timer = seconds;
+}
+
+bool VillagerActor::PickChat(const ActorContext& context)
+{
+	Game* game = context.game;
+	VillagerActor* best = NULL;
+	float bestScore = 1.0e30f;
+	const std::vector<VillagerActor*>& villagers = game->Villagers();
+	for (VillagerActor* other : villagers)
+	{
+		if (other == this || other->Village() != m_Village || !other->CanChat())
+		{
+			continue;
+		}
+		const float distance = Distance(WorldX(), WorldY(), other->WorldX(), other->WorldY());
+		if (distance > 320.0f)
+		{
+			continue;
+		}
+		// 가까이 있고, 친한 사람에게 먼저. 조금씩 섞어서 늘 같은 짝만 찾지는 않게
+		const float score = distance - 3.0f * static_cast<float>(game->Bond(m_Id, other->Id()))
+		                  + game->RandomRange(0.0f, 90.0f);
+		if (score < bestScore)
+		{
+			bestScore = score;
+			best = other;
+		}
+	}
+	if (best == NULL)
+	{
+		return false;
+	}
+	SetErrand(Errand::Chat, best->WorldX(), best->WorldY(), best->Id());
+	return true;
+}
+
+void VillagerActor::AssignRepair(long long houseKey, float x, float y)
+{
+	m_RepairKey = houseKey;
+	SetErrand(Errand::Repair, x, y);
+	m_Board.timer = 0.0f;
 }
 
 void VillagerActor::Dismiss()
@@ -1642,6 +1912,11 @@ void VillagerActor::FollowPlayer(const ActorContext& context)
 	float x = player->WorldX();
 	float y = player->WorldY();
 	player->TrailPoint(kPartyLag + kPartySpacing * static_cast<float>(m_PartySlot), x, y);
+	if (Game::InPocketBand(y) != Game::InPocketBand(WorldY()))
+	{
+		SetPosition(x, y);   // 플레이어를 따라 문을 지난다
+		return;
+	}
 
 	const float distance = Distance(WorldX(), WorldY(), x, y);
 	if (distance < 6.0f)
@@ -1939,7 +2214,8 @@ void VillagerActor::ServeParty(const ActorContext& context)
 //    ├ [원한이 있나?]          → 플레이어에게 돌을 던진다
 //    ├ [다투는 중인가?]        → 도둑을 쫓는다 / 돌아서서 맞선다
 //    ├ [훔쳐서 달아나는 중?]   → 집으로 달아난다
-//    ├ [길을 가는 중인가?]     → 일행과 이웃 마을로 / 새 집으로. 호위는 어둠에 맞선다
+//    ├ [길을 가는 중인가?]     → 일행과 이웃 마을로 / 새 집으로 / 제 집 안으로. 호위는 어둠에 맞선다
+//    ├ [집 안에 있나?]         → 쉰다 / 밤이면 잔다. 날이 밝으면 나선다
 //    ├ [어둠이 보이나?]        → 다가가 돌을 던진다
 //    ├ [플레이어가 가까운가?]  → 멈춰서 쳐다본다
 //    ├ [쉬는 중인가?]          → 장사한다 / 경계한다 / 쉰다 …
@@ -1966,6 +2242,7 @@ void VillagerActor::BuildTree()
 		{ IsQuarreling,     Quarrel },
 		{ IsRunningOff,     RunHome },
 		{ IsTraveling,      TravelWithTrip },
+		{ IsAtHome,         RestIndoors },
 		{ SeesEnemy,        DefendVillage },
 		{ PlayerIsNear,     LookAtPlayer },
 		{ IsResting,        Rest },
@@ -1990,13 +2267,14 @@ void VillagerActor::FollowErrandTarget(const ActorContext& context)
 {
 	const Errand errand = static_cast<Errand>(m_Board.errand);
 	if (!m_Board.hasTarget || m_Board.errandWith < 0
-	    || (errand != Errand::Shop && errand != Errand::Doctor && errand != Errand::Steal))
+	    || (errand != Errand::Shop && errand != Errand::Doctor && errand != Errand::Steal && errand != Errand::Chat))
 	{
 		return;
 	}
 
 	VillagerActor* other = context.game->FindVillager(m_Board.errandWith);
-	if (other == NULL || other->IsDead())
+	// 상대가 문을 닫고 집에 들어갔으면(또는 내가 집 안이면) 따라가지 않는다
+	if (other == NULL || other->IsDead() || Game::InPocketBand(other->WorldY()) != Game::InPocketBand(WorldY()))
 	{
 		m_Board.hasTarget = false;
 		m_Board.errand = static_cast<int>(Errand::None);
@@ -2035,6 +2313,12 @@ void VillagerActor::OnUpdate(const ActorContext& context)
 			focus = true;
 			focusX = m_Board.foeX;
 			focusY = m_Board.foeY;
+		}
+		else if (const VillagerActor* partner = (ChatPartner() >= 0) ? context.game->FindVillager(ChatPartner()) : NULL)
+		{
+			focus = true;   // 이야기하는 상대를 마주 본다
+			focusX = partner->WorldX();
+			focusY = partner->WorldY();
 		}
 		m_Model.Update(context.deltaSeconds, WorldX(), WorldY(), focus, focusX, focusY);
 	}
@@ -2135,6 +2419,7 @@ void VillagerActor::Behave(const ActorContext& context)
 	}
 
 	m_Tree->Tick(m_Board);
+	SettleIndoors(context);
 
 	// 몸을 돌린다. 다투거나 싸우는 중이면 상대 쪽을, 아니면 걸어가는 쪽을 본다.
 	const float moved = WorldX() - beforeX;
@@ -2156,6 +2441,10 @@ void VillagerActor::Behave(const ActorContext& context)
 	else if (quarry != NULL)
 	{
 		m_Facing = (quarry->WorldX() >= WorldX()) ? 1.0f : -1.0f;
+	}
+	else if (const VillagerActor* partner = (ChatPartner() >= 0) ? context.game->FindVillager(ChatPartner()) : NULL)
+	{
+		m_Facing = (partner->WorldX() >= WorldX()) ? 1.0f : -1.0f;
 	}
 	else if (m_Board.foe != NULL)
 	{
@@ -2412,5 +2701,28 @@ void VillagerActor::OnDraw(const DrawContext& context) const
 		r->DrawCircle(x, markY, 6.5f, Tint(kWood, shade * 1.1f));
 		r->DrawRoundRect(x, markY + 6.0f, 5.0f, 3.0f, 1.0f, Tint(kWoodDark, shade));
 		r->DrawCircle(x + 1.5f, markY - 1.0f, 2.2f, Tint(kGold), 0.8f);
+	}
+	// 자는 사람 머리 위로 z가 피어오른다
+	else if (IsSleeping())
+	{
+		for (int i = 0; i < 2; ++i)
+		{
+			const float phase = std::fmod(context.time * 0.6f + static_cast<float>(m_Id % 7) * 0.13f + i * 0.5f, 1.0f);
+			const Color tone = { 0.82f, 0.86f, 1.0f, 0.9f * (1.0f - phase) };
+			r->DrawLabel(i == 0 ? "z" : "Z", i == 0 ? 11.0f : 14.0f,
+			             x + 6.0f + phase * 9.0f, y + 46.0f + phase * 16.0f, tone);
+		}
+	}
+	// 이야기하는 중이면 말풍선
+	else if (IsChatting())
+	{
+		const float bubbleX = x + m_Facing * 9.0f;
+		const float bubbleY = y + 48.0f + bob * 0.5f;
+		r->DrawRoundRect(bubbleX, bubbleY, 20.0f, 11.0f, 5.5f, Color{ 0.95f, 0.92f, 0.84f, 0.85f });
+		for (int i = 0; i < 3; ++i)
+		{
+			const float lift = (static_cast<int>(context.time * 3.0f) % 3 == i) ? 1.2f : 0.0f;
+			r->DrawCircle(bubbleX - 5.0f + i * 5.0f, bubbleY + lift, 1.4f, Color{ 0.25f, 0.2f, 0.16f, 0.9f });
+		}
 	}
 }

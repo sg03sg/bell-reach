@@ -2,6 +2,7 @@
 #include "ModelRenderer.h"
 
 #include "Art.h"
+#include "Interior.h"
 #include "Renderer.h"
 
 #include <algorithm>
@@ -84,6 +85,7 @@ bool ModelRenderer::Initialize(Renderer* renderer, const ModelLibrary* library)
 	m_Loc.warmth = uniform("u_Warmth");
 	m_Loc.flash = uniform("u_Flash");
 	m_Loc.emissiveScale = uniform("u_EmissiveScale");
+	m_Loc.cutHeight = uniform("u_CutHeight");
 
 	if (m_Loc.parts < 0 || m_Loc.viewProj < 0 || m_Loc.slot < 0)
 	{
@@ -339,6 +341,116 @@ const ModelAsset* ModelRenderer::MeshAsset(const std::string& meshName)
 	return Build(key, parts, nullptr);
 }
 
+// ═══ 집 안 가구 ═══════════════════════════════════════════════════
+//
+// 아트가 없는 가구는 상자를 쌓아 만든다. 상자마다 다섯 면(바닥면은 보이지 않아 뺀다),
+// 면마다 법선 하나 — 다른 로우폴리 모델과 같은 납작한 음영이 된다.
+// 같은 재질의 상자끼리 모아 한 구간으로 만든다(재질 구간이 모델 파일과 같은 꼴이 되도록).
+//
+namespace
+{
+	void AddQuad(ModelMesh& mesh, const float corners[4][3], float nx, float ny, float nz)
+	{
+		const int order[6] = { 0, 1, 2, 0, 2, 3 };
+		for (int i = 0; i < 6; ++i)
+		{
+			const float* c = corners[order[i]];
+			const float vertex[6] = { c[0], c[1], c[2], nx, ny, nz };
+			mesh.vertices.insert(mesh.vertices.end(), vertex, vertex + 6);
+		}
+		mesh.triangles += 2;
+	}
+
+	void AddBox(ModelMesh& mesh, const Interior::Box& box)
+	{
+		const float x0 = box.x - box.sizeX * 0.5f;
+		const float x1 = box.x + box.sizeX * 0.5f;
+		const float y0 = box.y;
+		const float y1 = box.y + box.sizeY;
+		const float z0 = box.z - box.sizeZ * 0.5f;
+		const float z1 = box.z + box.sizeZ * 0.5f;
+
+		const float right[4][3] = { { x1, y0, z1 }, { x1, y0, z0 }, { x1, y1, z0 }, { x1, y1, z1 } };
+		const float left[4][3]  = { { x0, y0, z0 }, { x0, y0, z1 }, { x0, y1, z1 }, { x0, y1, z0 } };
+		const float top[4][3]   = { { x0, y1, z1 }, { x1, y1, z1 }, { x1, y1, z0 }, { x0, y1, z0 } };
+		const float front[4][3] = { { x0, y0, z1 }, { x1, y0, z1 }, { x1, y1, z1 }, { x0, y1, z1 } };
+		const float back[4][3]  = { { x1, y0, z0 }, { x0, y0, z0 }, { x0, y1, z0 }, { x1, y1, z0 } };
+		AddQuad(mesh, right, 1.0f, 0.0f, 0.0f);
+		AddQuad(mesh, left, -1.0f, 0.0f, 0.0f);
+		AddQuad(mesh, top, 0.0f, 1.0f, 0.0f);
+		AddQuad(mesh, front, 0.0f, 0.0f, 1.0f);
+		AddQuad(mesh, back, 0.0f, 0.0f, -1.0f);
+	}
+}
+
+const ModelAsset* ModelRenderer::FurnitureAsset(Furniture kind)
+{
+	if (!m_Ready)
+	{
+		return nullptr;
+	}
+	if (const char* meshName = Interior::MeshName(kind))
+	{
+		return MeshAsset(meshName);
+	}
+	// 가구 전용 모델이 생겼으면 그것을 쓴다(Models/Interior/README.md). 없으면 아래에서 상자로 만든다
+	if (const char* modelName = Interior::ModelName(kind))
+	{
+		if (m_Library->FindMesh(modelName) != nullptr)
+		{
+			return MeshAsset(modelName);
+		}
+	}
+
+	const std::string key = "furniture:" + std::to_string(static_cast<int>(kind));
+	auto found = m_Assets.find(key);
+	if (found != m_Assets.end())
+	{
+		return found->second.get();
+	}
+
+	std::vector<Interior::Box> boxes;
+	if (!Interior::Boxes(kind, boxes))
+	{
+		m_Assets[key] = nullptr;
+		return nullptr;
+	}
+
+	// 재질 번호를 매기고 같은 재질끼리 모은다. 없는 재질 이름이면 나무로
+	const int fallback = std::max(0, m_Library->FindMaterial("Wood"));
+	std::vector<std::pair<int, size_t> > order;
+	for (size_t i = 0; i < boxes.size(); ++i)
+	{
+		const int material = m_Library->FindMaterial(boxes[i].material);
+		order.push_back(std::make_pair(material >= 0 ? material : fallback, i));
+	}
+	std::stable_sort(order.begin(), order.end(),
+	                 [](const std::pair<int, size_t>& a, const std::pair<int, size_t>& b) { return a.first < b.first; });
+
+	std::unique_ptr<ModelMesh> mesh(new ModelMesh());
+	mesh->name = key;
+	for (size_t i = 0; i < order.size(); ++i)
+	{
+		if (mesh->ranges.empty() || mesh->ranges.back().material != order[i].first)
+		{
+			MeshRange range;
+			range.material = order[i].first;
+			range.firstTri = mesh->triangles;
+			mesh->ranges.push_back(range);
+		}
+		const int before = mesh->triangles;
+		AddBox(*mesh, boxes[order[i].second]);
+		mesh->ranges.back().triCount += mesh->triangles - before;
+	}
+
+	std::vector<DrawPart> parts(1);
+	parts[0].mesh = mesh.get();
+	parts[0].bone = -1;
+	parts[0].prop = false;
+	m_ProceduralMeshes.push_back(std::move(mesh));
+	return Build(key, parts, nullptr);
+}
+
 // ═══ 제출 ═════════════════════════════════════════════════════════
 
 void ModelRenderer::FillItem(Item& item, const ModelParams& params) const
@@ -366,6 +478,7 @@ void ModelRenderer::FillItem(Item& item, const ModelParams& params) const
 	item.emissiveScale = params.emissiveScale;
 	item.windowLit = colors.windowsLit ? std::max(0.01f, params.windowFlicker) : 0.0f;
 	item.darkness = std::max(0.0f, std::min(1.0f, colors.darkness));
+	item.cutHeight = params.cutHeight;
 	item.eyeGlow = colors.eyeGlow ? colors.eyeIntensity : 0.0f;
 	for (int k = 0; k < 3; ++k)
 	{
@@ -456,6 +569,7 @@ void ModelRenderer::Flush(Renderer* renderer)
 		glUniform3f(m_Loc.eyeColor, item.eye[0], item.eye[1], item.eye[2]);
 		glUniform1f(m_Loc.eyeGlow, item.eyeGlow);
 		glUniform1f(m_Loc.darkness, item.darkness);
+		glUniform1f(m_Loc.cutHeight, item.cutHeight);
 
 		glBindVertexArray(item.asset->vao);
 		glDrawArrays(GL_TRIANGLES, 0, item.asset->vertexCount);
