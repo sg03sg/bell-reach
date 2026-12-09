@@ -49,8 +49,11 @@ private:
 	bool DrawModel(const DrawContext& context) const;
 
 	World::House m_House;
+	// 폐가는 마을 사람들이 고치면 멀쩡한 집이 된다(Game::IsRuined). 두 모습을 따로 들고 있는다
 	StaticModel m_Body;
+	StaticModel m_BodyRuined;
 	StaticModel m_Door;
+	StaticModel m_DoorRuined;
 };
 
 class TreeActor : public Actor
@@ -190,6 +193,7 @@ public:
 	void SetMoving(bool moving) { m_Moving = moving; }
 	int FiresLeft() const { return m_FiresLeft; }
 	void UseFire() { --m_FiresLeft; }
+	void AddFire() { m_FiresLeft = std::min(3, m_FiresLeft + 1); }   // 빈집에서 마른 장작을 찾았다
 
 	// ── 싸움 ──
 	void TakeDamage(const ActorContext& context, float amount, float fromX, float fromY);
@@ -306,7 +310,9 @@ public:
 		Decorate,    // 집 둘레를 꾸미러 간다
 		Shop,        // 상인에게 장을 보러 간다
 		Doctor,      // 의사에게 치료받으러 간다
-		Steal        // 부자의 주머니를 노리고 몰래 다가간다(좀도둑)
+		Steal,       // 부자의 주머니를 노리고 몰래 다가간다(좀도둑)
+		Chat,        // 이웃에게 말을 걸러 간다 / 서서 이야기한다
+		Repair       // 마을이 고치기로 한 폐가에서 일한다
 	};
 
 	// look은 겉모습을 정하는 값이고, perkIndex가 0 이상이면
@@ -354,8 +360,32 @@ public:
 	int EscortStrength() const { return ProfessionOf(m_Profession).escort; }
 	int EscortFee() const { return ProfessionOf(m_Profession).escortFee; }
 
-	// 다른 일에 매여 있는가(원한 · 다툼 · 도둑질 · 여정 · 고용)
-	bool IsBusy() const { return HasGrudge() || InQuarrel() || IsFleeing() || m_Trip >= 0 || HasPath() || m_Hired; }
+	// 다른 일에 매여 있는가(원한 · 다툼 · 도둑질 · 여정 · 고용 · 집 안)
+	bool IsBusy() const { return HasGrudge() || InQuarrel() || IsFleeing() || m_Trip >= 0 || HasPath() || m_Hired || m_Indoors; }
+
+	// ── 집 안 · 하루 ──
+	// 밤이면 제 집에 들어가 자고, 낮에도 가끔 들어가 쉰다. 문으로 걸어 들어가 침대 앞에 선다.
+	bool IsIndoors() const { return m_Indoors; }
+	bool IsSleeping() const { return m_Indoors && m_Sleeping; }
+	bool KeepsNightWatch() const;                      // 밤을 새워 마을을 지키는 사람
+	bool EnterHome(const ActorContext& context, bool sleep);
+	void LeaveHome(const ActorContext& context);
+	BT::Status StayIndoors(const ActorContext& context);   // 행동 트리의 집 안 가지가 부른다
+	void DebugSleepAt(float worldX, float worldY);         // 개발용 캡처 — 그 자리에서 곧바로 잔다
+
+	// ── 이웃 사이 ──
+	// 말을 걸 수 있는가 — 다른 일에 매이지 않았고 이미 누구와 이야기하는 중도 아니다
+	bool CanChat() const;
+	bool IsChatting() const { return static_cast<Errand>(m_Board.errand) == Errand::Chat && m_Board.timer > 0.0f; }
+	int ChatPartner() const { return IsChatting() ? m_Board.errandWith : -1; }
+	// 누가 말을 걸어 왔다. 하던 걸음을 멈추고 seconds 동안 마주 서서 이야기한다
+	bool JoinChat(int withId, float seconds);
+	void BeginChat(int withId, float seconds);         // 말을 건 쪽도 같은 시간 서 있는다
+
+	// ── 폐가 고치기 ──
+	// Game이 일손을 부른다. 고칠 집 앞으로 가서 일하고, 집이 다 고쳐질 때까지 되풀이한다
+	void AssignRepair(long long houseKey, float x, float y);
+	long long RepairKey() const { return m_RepairKey; }
 
 	// ── 플레이어에게 고용되어 함께 다니기(모험가) ──
 	// 다음 마을(until)까지 플레이어를 따라다니며 제 갈래대로 싸운다.
@@ -438,6 +468,8 @@ private:
 	void SetErrand(Errand errand, float targetX, float targetY, int with = -1);
 	void FollowErrandTarget(const ActorContext& context);   // 움직이는 상대를 따라 목적지를 고친다
 	void TrySteal(const ActorContext& context);
+	bool PickChat(const ActorContext& context);         // 가까운 이웃에게 말을 걸러 간다
+	void SettleIndoors(const ActorContext& context);    // 집으로 가는 길이 끝났다 — 정말 들어왔나
 
 	// 파티로 다닐 때 한 걸음. 벽에 막히면 미끄러지고, 아주 끼면 그냥 지나간다
 	// (플레이어를 놓치는 것보다 낫다).
@@ -491,6 +523,15 @@ private:
 	float m_SkillTimer = 0.0f;   // 힐러의 치유 · 방패병의 도발
 	float m_CastGlow = 0.0f;     // 막 무언가를 했을 때 발밑이 빛난다
 	float m_FacingHold = 0.0f;   // 싸운 쪽을 보고 있을 남은 시간
+
+	// 집 안
+	bool m_Indoors = false;
+	bool m_Sleeping = false;
+	bool m_EnteringHome = false;   // 집으로 가는 길을 걷는 중
+	bool m_SleepWanted = false;    // 들어가면 잘 것인가(밤) / 잠깐 쉴 것인가(낮)
+	float m_IndoorTimer = 0.0f;    // 낮에 집에서 쉬는 남은 시간 · 깬 뒤 나서기까지
+
+	long long m_RepairKey = -1;    // 고치러 다니는 폐가
 
 	CharacterModel m_Model;
 };

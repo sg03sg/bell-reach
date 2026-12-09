@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 using namespace Art;
 
@@ -20,6 +21,184 @@ using namespace Art;
 // ═══ 땅 ═══════════════════════════════════════════════════════════
 // 타일 수천 칸을 액터 하나가 그린다. 칸마다 액터를 두면 장면 그래프가
 // 지형 때문에 터져 버리고, 땅은 서로 앞뒤를 가릴 일도 없기 때문이다.
+namespace
+{
+	//
+	// 집 안 — 방 띠에 놓인 그 집의 방. 바깥과 이어져 있지 않으므로 땅이 바깥 대신 방을 그린다.
+	//
+	// 마루는 2D로 깐다(3D에서도). 칸마다 그 자리의 밝기를 따르므로, 빈집에서는 등불이 닿는 데만
+	// 마루가 드러난다. 3D에서는 벽 · 가구를 모델로 세우고, 앞벽은 허리 아래로 잘라 방 안이 보이게 한다.
+	//
+	void DrawPocket(const DrawContext& context, const World::House& house)
+	{
+		Renderer* r = context.renderer;
+		const Game* game = context.game;
+		const float tile = static_cast<float>(kTileSize);
+		const Room room = Interior::RoomOf(house);
+		float centerX = 0.0f;
+		float centerY = 0.0f;
+		game->RoomCenter(house, centerX, centerY);
+		const float left = centerX - room.width * 0.5f * tile;
+		const float top = centerY - room.depth * 0.5f * tile;
+		const float right = left + room.width * tile;
+		const float bottom = top + room.depth * tile;
+		const float wall = Interior::kWall * tile;
+		const float doorX = centerX + Interior::DoorX(room) * tile;
+		const RoomStyle style = game->StyleOf(house);
+		const bool ruined = (style == RoomStyle::Ruined);
+		const bool models3D = (context.models != NULL && context.models->Enabled());
+
+		// 방 밖은 아무것도 없다
+		r->DrawRoundRect(0.0f, 0.0f, context.windowWidth + 8.0f, context.windowHeight + 8.0f, 0.0f,
+		                 Color{ 0.0f, 0.0f, 0.0f, 1.0f });
+
+		// 문틈으로 바깥빛이 조금 든다
+		{
+			const float outside = std::max(0.08f, game->IsNight() ? 0.1f : 0.32f);
+			const Color spill = { 0.36f * outside, 0.40f * outside, 0.30f * outside, 1.0f };   // 문 밖 풀밭
+			r->DrawRoundRect(context.ToRenderX(doorX), context.ToRenderY(bottom + tile * 0.5f), tile * 0.9f, tile, 2.0f, spill);
+		}
+
+		// 마루 — 가로로 뻗은 널. 칸마다 그 자리의 밝기로
+		for (int row = 0; row < room.depth; ++row)
+		{
+			for (int column = 0; column < room.width; ++column)
+			{
+				const float x = left + (column + 0.5f) * tile;
+				const float y = top + (row + 0.5f) * tile;
+				const float light = game->TotalBrightness(x, y);
+				const float shade = std::max(0.05f, light) * (ruined ? 0.72f : 1.0f);
+				const float warmth = game->GlowAt(x, y) * 0.3f;
+				for (int plank = 0; plank < 3; ++plank)
+				{
+					const float* wood = ((row * 3 + plank) % 2 == 0) ? kWood : kWoodDark;
+					const Color color = { Mix(wood[0], kFlame[0], warmth) * shade,
+					                      Mix(wood[1], kFlame[1], warmth) * shade,
+					                      Mix(wood[2], kFlame[2], warmth) * shade, 1.0f };
+					r->DrawRoundRect(context.ToRenderX(x), context.ToRenderY(top + row * tile + (plank + 0.5f) * tile / 3.0f),
+					                 tile, tile / 3.0f - 1.0f, 0.5f, color);
+				}
+			}
+		}
+
+		const std::vector<FurnitureSpot>& spots = game->InteriorOf(house);
+		const float flicker = 0.8f + 0.2f * std::sin(context.time * 7.3f + centerX * 0.21f)
+		                    + 0.08f * std::sin(context.time * 13.1f);
+
+		if (models3D)
+		{
+			ModelRenderer& models = *context.models;
+
+			// 벽 — 한 칸에 한 토막. 앞벽은 허리 아래만, 문 칸은 비운다
+			if (const ModelAsset* segment = models.FurnitureAsset(Furniture::Wall))
+			{
+				auto place = [&](float x, float y, float yaw, float cut)
+				{
+					ModelParams params;
+					params.shade = game->StructureShade(x, y) * (ruined ? 0.8f : 1.0f);
+					params.warmth = game->GlowAt(x, y) * 0.3f;
+					params.cutHeight = cut;
+					models.SubmitStatic(segment, models.ActorMatrix(x, y, yaw, 1.0f), params);
+				};
+				const float kPi = 3.14159265f;
+				for (int column = 0; column < room.width; ++column)
+				{
+					const float x = left + (column + 0.5f) * tile;
+					place(x, top + wall * 0.5f, 0.0f, 100.0f);
+					if (column != room.doorTile)
+					{
+						place(x, bottom - wall * 0.5f, 0.0f, Interior::kFrontWallCut);
+					}
+				}
+				for (int row = 0; row < room.depth; ++row)
+				{
+					const float y = top + (row + 0.5f) * tile;
+					// 앞쪽 두 칸은 낮춘다 — 앞모서리의 벽이 방 안 사람을 가리지 않게
+					const float cut = (row >= room.depth - 2) ? Interior::kFrontWallCut + 0.35f : 100.0f;
+					place(left + wall * 0.5f, y, kPi * 0.5f, cut);
+					place(right - wall * 0.5f, y, kPi * 0.5f, cut);
+				}
+			}
+
+			// 가구. 이불과 깔개는 그 집 사람의 직업 빛깔, 빈집은 바랜 천. 뒤진 것은 조금 어둡다
+			ModelParams base;
+			base.cutHeight = 100.0f;
+			base.colors.clothMainOverride = true;
+			const float faded[3] = { 0.46f, 0.42f, 0.36f };
+			const float* tint = faded;
+			if (const VillagerActor* owner = game->HouseOwner(World::HouseKey(house)))
+			{
+				tint = owner->IsRescued() ? kCloak : ProfessionOf(owner->GetProfession()).tint;
+			}
+			for (int k = 0; k < 3; ++k)
+			{
+				base.colors.clothMainRgb[k] = tint[k];
+			}
+			for (size_t i = 0; i < spots.size(); ++i)
+			{
+				const FurnitureSpot& spot = spots[i];
+				const ModelAsset* asset = models.FurnitureAsset(spot.kind);
+				if (asset == NULL)
+				{
+					continue;
+				}
+				const float x = centerX + spot.x * tile;
+				const float y = centerY + spot.z * tile;
+				ModelParams item = base;
+				item.shade = game->StructureShade(x, y) * (game->IsSearched(house, static_cast<int>(i)) ? 0.62f : 1.0f);
+				item.warmth = 0.12f + game->GlowAt(x, y) * 0.3f;
+				item.emissiveScale = flicker;
+				models.SubmitStatic(asset, models.ActorMatrix(x, y, spot.yaw, 1.0f), item);
+			}
+			return;
+		}
+
+		// ── 2D ── 위에서 내려다본 가구와 벽
+		for (int pass = 0; pass < 2; ++pass)
+		{
+			for (size_t i = 0; i < spots.size(); ++i)
+			{
+				const FurnitureSpot& spot = spots[i];
+				if (spot.blocks != (pass == 1))
+				{
+					continue;
+				}
+				const float wx = centerX + spot.x * tile;
+				const float wy = centerY + spot.z * tile;
+				const float shade = std::max(0.08f, game->StructureShade(wx, wy))
+				                  * (game->IsSearched(house, static_cast<int>(i)) ? 0.62f : 1.0f);
+				float rgb[3];
+				Interior::FlatColor(spot.kind, rgb);
+				const float x = context.ToRenderX(wx);
+				const float y = context.ToRenderY(wy);
+				r->DrawRoundRect(x, y, spot.halfX * 2.0f * tile, spot.halfZ * 2.0f * tile, 2.0f, Tint(rgb, shade),
+				                 -spot.yaw * ((std::fabs(std::sin(spot.yaw)) > 0.5f) ? 0.0f : 1.0f));
+				if (spot.kind == Furniture::Hearth)
+				{
+					r->DrawCircle(x, y, 4.5f * flicker, Tint(kFlame, 1.0f), 0.8f);
+					r->DrawCircle(x, y, 2.2f * flicker, Tint(kFlameCore, 1.0f), 1.0f);
+				}
+			}
+		}
+
+		const Color stone = Tint(kStone, std::max(0.4f, game->StructureShade(centerX, centerY)) * 1.4f);
+		auto block = [&](float x0, float y0, float x1, float y1)
+		{
+			if (x1 - x0 <= 0.0f || y1 - y0 <= 0.0f)
+			{
+				return;
+			}
+			r->DrawRoundRect(context.ToRenderX((x0 + x1) * 0.5f), context.ToRenderY((y0 + y1) * 0.5f),
+			                 x1 - x0, y1 - y0, 1.0f, stone);
+		};
+		block(left, top, right, top + wall);
+		block(left, top, left + wall, bottom);
+		block(right - wall, top, right, bottom);
+		block(left, bottom - wall, doorX - tile * 0.5f, bottom);
+		block(doorX + tile * 0.5f, bottom - wall, right, bottom);
+	}
+}
+
 GroundActor::GroundActor()
 	: Actor("Ground")
 {
@@ -31,6 +210,14 @@ void GroundActor::OnDraw(const DrawContext& context) const
 	const Game* game = context.game;
 	Renderer* renderer = context.renderer;
 	const World& world = game->GetWorld();
+
+	// 집 안 — 카메라는 방 띠에 있다. 바깥 땅 대신 그 방을 그린다
+	if (const World::House* house = game->PlayerHouse())
+	{
+		renderer->SetTag(DrawTag::House);
+		DrawPocket(context, *house);
+		return;
+	}
 
 	const float halfWidth = context.windowWidth * 0.5f;
 	const float halfHeight = context.windowHeight * 0.5f;
@@ -216,10 +403,13 @@ bool HouseActor::DrawModel(const DrawContext& context) const
 	}
 	ModelRenderer& models = *context.models;
 	const ModelLibrary& library = *models.Library();
+	const Game* game = context.game;
+	const bool ruined = game->IsRuined(m_House);
 
-	const ModelAsset* body = m_Body.Get(models, [&]()
+	const StaticModel& bodyModel = ruined ? m_BodyRuined : m_Body;
+	const ModelAsset* body = bodyModel.Get(models, [&]()
 	{
-		return library.HouseMesh(m_House.width, m_House.depth, m_House.ruined);
+		return library.HouseMesh(m_House.width, m_House.depth, ruined);
 	});
 	if (body == NULL)
 	{
@@ -237,7 +427,7 @@ bool HouseActor::DrawModel(const DrawContext& context) const
 	}
 
 	const float frontY = WorldY() - tile * 0.5f;
-	const bool lived = context.game->BeaconBrightness(centerX, frontY) > 0.0f;
+	const bool lived = game->BeaconBrightness(centerX, frontY) > 0.0f;
 
 	// 땅에 드리운 그림자(2D). 모델 아래에 깔린다.
 	const Color shadow = { 0.0f, 0.0f, 0.0f, 0.38f };
@@ -247,19 +437,26 @@ bool HouseActor::DrawModel(const DrawContext& context) const
 
 	ModelParams params;
 	params.colors.roof = m_House.style;                    // 0 기와 · 1 청석 · 2 초가
-	params.colors.windowsLit = lived && !m_House.ruined;   // 되찾은 마을의 집에는 사람이 돌아와 창에 불이 켜진다
-	params.windowFlicker = 0.85f + 0.15f * std::sin(context.time * 2.3f + centerX * 0.1f);
-	params.shade = context.game->StructureShade(centerX, frontY);
-	params.warmth = context.game->GlowAt(centerX, frontY) * 0.3f;
-	models.SubmitStatic(body, models.ActorMatrix(centerX, centerY, 0.0f, 1.0f), params);
+	params.colors.windowsLit = lived && !ruined;           // 되찾은 마을의 집에는 사람이 돌아와 창에 불이 켜진다
+	// 낮에는 창이 은은하고, 밤에는 집집마다 불을 밝힌다
+	const float night = game->IsNight() ? 1.0f : 0.55f;
+	params.windowFlicker = (0.85f + 0.15f * std::sin(context.time * 2.3f + centerX * 0.1f)) * night;
+	params.shade = game->StructureShade(centerX, frontY);
+	params.warmth = game->GlowAt(centerX, frontY) * 0.3f;
+
+	const Mat4 place = models.ActorMatrix(centerX, centerY, 0.0f, 1.0f);
+
+	models.SubmitStatic(body, place, params);
 
 	// 문은 따로 그린다. 앞벽 바깥면의 문 자리에 놓는다
-	const ModelAsset* door = m_Door.Get(models, [&]() { return library.DoorMesh(m_House.ruined); });
+	const StaticModel& doorModel = ruined ? m_DoorRuined : m_Door;
+	const ModelAsset* door = doorModel.Get(models, [&]() { return library.DoorMesh(ruined); });
 	if (door != NULL)
 	{
 		const Vec3 offset = ModelLibrary::DoorOffset(m_House.width, m_House.depth, m_House.door);
 		models.SubmitStatic(door, models.ActorMatrix(centerX + offset.x * tile, centerY + offset.z * tile, 0.0f, 1.0f), params);
 	}
+
 	return true;
 }
 
@@ -278,7 +475,9 @@ void HouseActor::OnDraw(const DrawContext& context) const
 	// 되찾은 마을의 집에는 사람이 돌아와 창에 불이 켜진다.
 	const bool lived = context.game->BeaconBrightness(frontX, frontY) > 0.0f;
 
-	DrawHouse(context.renderer, context.ToRenderX(left), context.ToRenderY(bottom), m_House,
+	World::House shown = m_House;
+	shown.ruined = context.game->IsRuined(m_House);
+	DrawHouse(context.renderer, context.ToRenderX(left), context.ToRenderY(bottom), shown,
 	          context.game->StructureShade(frontX, frontY),
 	          context.game->GlowAt(frontX, frontY) * 0.3f, lived, context.time);
 }

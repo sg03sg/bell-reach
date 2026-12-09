@@ -54,7 +54,7 @@ SimpleGame/Models/
 ├── parts.txt              파트 목록 · 인덱스 · 팔레트 · 몹 · 뼈대 · 환경 매핑 · 전체 메시 목록
 ├── npc_looks.txt          NPC 43명의 파트 인덱스 (사람이 고치는 데이터)
 ├── Character/*.obj        사람 파트 83개 — 파일 하나에 메시 하나
-├── Building/*.obj         19개
+├── Building/*.obj         59개 (집 · 종탑 · 울타리 19 + 속이 빈 집 조각 40 — Models/Interior/README.md §7.2)
 ├── Nature/*.obj           25개 (숲의 수관 Nat_Canopy 셋 포함)
 ├── Ground/*.obj           4개
 ├── Prop/*.obj             17개
@@ -63,14 +63,15 @@ SimpleGame/Models/
 ├── Effect/*.obj           17개 — 발사체 · 효과 (§13)
 ├── Pickup/*.obj           5개 — 떨어진 보급품 (§13)
 ├── Marker/*.obj           5개 — 체력 막대 · 느낌표 같은 머리 위 표식 (§13)
+├── Interior/*.obj         15개 — 집 안 가구 Int_* (Models/Interior/README.md)
 ├── Mob/<짐승>.obj          7개 — 파일 하나에 메시(o) 여러 개, 뼈 하나에 하나
 ├── Anim/<뼈대>.anim        8개 — Human, Wolf, Bear, Boar, Rat, Deer, Sheep, Hen
 └── GLB/                   나) 길 — 위의 OBJ + .anim과 같은 내용
     ├── <뼈대>.glb          8개 — 뼈대 + 붙은 메시 + 클립 일곱 개 (Human.glb는 사람 파트 83개 전부)
-    └── Env_<분류>.glb      9개 — Building Nature Ground Prop Item Creature Effect Pickup Marker, 리그 없음
+    └── Env_<분류>.glb      10개 — Building Nature Ground Prop Item Creature Effect Pickup Marker Interior, 리그 없음
 ```
 
-- 메시는 모두 **300개, 삼각형 29,884개**. `parts.txt`의 `[mesh]` 구역에 메시마다 `이름 파일 삼각형수`가 있으므로
+- 메시는 모두 **355개, 삼각형 42,818개**. `parts.txt`의 `[mesh]` 구역에 메시마다 `이름 파일 삼각형수`가 있으므로
   전부 미리 읽으려면 그 구역을 돌면 된다
 - `art/`(`.blend`, `.glb`, 미리보기 그림 · 영상)와 `tools/`는 런타임에 필요 없다
 
@@ -244,7 +245,10 @@ Chr_Leg_<다리갈래>_<Upper|Lower|Foot>_<R|L>        다리갈래 ∈ Pants Ar
 | `[decor]` | `Decor` 순서 키 메시 | `Professions.h`의 `Decor`와 같은 순서 |
 | `[item]` | 인덱스 키 메시 | **키 이름으로 찾는다.** HealPack · Torch · Oil · WeaponStone은 `ItemKind`인데 `ItemKind::None`이 0이라 **값 = 인덱스 + 1**. SoulStone · Gold · Magnet은 `ItemKind`가 아니라 떨어지는 것(영혼석 · 골드 · 자석) |
 | `[canopy]` `[projectile]` `[effect]` `[pickup]` `[marker]` | §13 | 발사체 · 효과 · 줍는 것 · 머리 위 표식 · 숲의 수관 |
-| `[mesh]` | 메시 파일 삼각형수 | 모든 메시 300개. 몹 메시는 파일이 `Mob/<짐승>.obj`로 같다 |
+| `[interior]` | 게임의 `Furniture` 메시 | 집 안 가구(`Interior.h` 순서). 원점 = 바닥 면 가운데, +Z가 방 안쪽. 명세는 `Models/Interior/README.md` |
+| `[interior.next]` | 메시들 | 아직 배치 코드가 없는 가구(상인 진열대 · 모루 · 무기 걸이 …) |
+| `[house.parts]` | 가로 세로 무너짐 벽 앞벽(L C R) 지붕 | 속이 빈 집 조각. 셋을 겹치면 `[house]`의 집과 바깥이 같다. 들어가면 지붕을 감춘다 |
+| `[mesh]` | 메시 파일 삼각형수 | 모든 메시 355개. 몹 메시는 파일이 `Mob/<짐승>.obj`로 같다 |
 
 환경 메시는 리그가 없다. `월드 행렬 = T(위치) · Ry(회전)`으로 그대로 그린다.
 `Nature/` 장식(덤불 · 꽃 · 갈대 · 버섯 · 바위 · 그루터기 · 통나무)과 `Prop/`의 우물 · 화톳불 · 횃불 · 무덤 · 수레 · 건초,
@@ -576,7 +580,7 @@ Mat4 PartMatrix(const Rig&, const std::vector<Mat4>& world, const PartBinding&);
 
 **읽기**
 
-- [ ] 메시 300개, 삼각형 합 29,884 (`[mesh]` 구역의 합과 같다). 모든 `f`가 삼각형
+- [ ] 메시 355개, 삼각형 합 42,818 (`[mesh]` 구역의 합과 같다). 모든 `f`가 삼각형
 - [ ] `Mob/` 파일의 `o` 수: Wolf 18, Bear 17, Boar 17, Rat 19, Deer 17, Sheep 17, Hen 11 — 각 `.anim`의 `parts` 수와 같다
 - [ ] 재질 77개, `# tint` 붙은 것 7개 (`Skin Hair Cloth_Main Cloth_Sub Roof Fur FurSub`)
 - [ ] `npc_looks.txt` 43줄, 이름에 공백이 든 줄이 제대로 읽힌다 (`Player` → "견습 종지기")
@@ -596,8 +600,8 @@ Mat4 PartMatrix(const Rig&, const std::vector<Mat4>& world, const PartBinding&);
 
 **GLB (나) 길을 골랐을 때)**
 
-- [ ] 메시 노드 수: Human 95, Wolf 18, Bear 17, Boar 17, Rat 19, Deer 17, Sheep 17, Hen 11 / Env_Building 19, Env_Nature 25,
-  Env_Ground 4, Env_Prop 17, Env_Item 7, Env_Creature 2, Env_Effect 17, Env_Pickup 5, Env_Marker 5. 모든 GLB의 애니메이션은 7개(Env는 0)
+- [ ] 메시 노드 수: Human 95, Wolf 18, Bear 17, Boar 17, Rat 19, Deer 17, Sheep 17, Hen 11 / Env_Building 59, Env_Nature 25,
+  Env_Ground 4, Env_Prop 17, Env_Item 7, Env_Creature 2, Env_Effect 17, Env_Pickup 5, Env_Marker 5, Env_Interior 15. 모든 GLB의 애니메이션은 7개(Env는 0)
 - [ ] 쉬는 자세에서 모든 메시 노드의 월드 행렬이 단위 행렬(손에 드는 것은 손 관절로의 이동) — 예: `Chr_Prop_Sword.R` 월드 이동 `(−0.25, 0.46, 0.005)`
 - [ ] Human Walk 애니메이션의 마지막 시각이 0.7333초 (예전 파일은 24fps로 잘못 나가 0.9167초였다 — 그 값이 보이면 옛 파일이다)
 - [ ] 같은 시각에서 GLB로 구한 메시 노드 월드 행렬과 가) 길(§8.3)로 구한 파트 행렬이 같다(0.001타일 이내)

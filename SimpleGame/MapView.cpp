@@ -164,16 +164,16 @@ void Game::DrawMapSheets(Renderer* renderer, float worldCenterX, float worldCent
 void Game::DrawMinimap(Renderer* renderer)
 {
 	renderer->SetTag(DrawTag::Minimap);
-	const int playerTileX = FloorToInt(m_PlayerX / kTileSize);
-	const int playerTileY = FloorToInt(m_PlayerY / kTileSize);
+	const int playerTileX = FloorToInt(m_AnchorX / kTileSize);
+	const int playerTileY = FloorToInt(m_AnchorY / kTileSize);
 
 	const float half = kMapViewSize * 0.5f;
 	const float centerX = m_WindowWidth * 0.5f - 18.0f - half;
 	const float centerY = m_WindowHeight * 0.5f - 18.0f - half;
 	const float scale = kMapPixelsPerTile / kTileSize;   // 월드 픽셀 → 지도 픽셀
 
-	auto mapX = [&](float worldX) { return centerX + (worldX - m_PlayerX) * scale; };
-	auto mapY = [&](float worldY) { return centerY - (worldY - m_PlayerY) * scale; };
+	auto mapX = [&](float worldX) { return centerX + (worldX - m_AnchorX) * scale; };
+	auto mapY = [&](float worldY) { return centerY - (worldY - m_AnchorY) * scale; };
 
 	// ── 틀 ──
 	const Color rim = { kBronze[0], kBronze[1], kBronze[2], 0.45f };
@@ -184,7 +184,7 @@ void Game::DrawMinimap(Renderer* renderer)
 	renderer->SetClip(centerX - half, centerY - half, kMapViewSize, kMapViewSize);
 
 	// ── 밝혀 본 땅 ── 플레이어가 움직이면 그림이 부드럽게 흘러간다
-	DrawMapSheets(renderer, m_PlayerX, m_PlayerY, scale, centerX, centerY, half, half);
+	DrawMapSheets(renderer, m_AnchorX, m_AnchorY, scale, centerX, centerY, half, half);
 
 	// ── 표식 ── 밝혀 본 곳에 있던 것만 남긴다
 	const int reach = static_cast<int>(half / kMapPixelsPerTile) + 2;
@@ -212,12 +212,12 @@ void Game::DrawMinimap(Renderer* renderer)
 	m_Regions.CollectOverlapping(tileMinX, tileMinY, tileMaxX, tileMaxY, m_MapRegions);
 	for (const Regions::Region& region : m_MapRegions)
 	{
-		// 굳은 사람은 본 적이 있거나 정보상에게 들었을 때만
-		if (!region.woken && (region.heard || m_Explored.IsSeen(region.sleeperTileX, region.sleeperTileY)))
+		// 굳은 사람은 그 집에 들어가 보았거나 정보상에게 들었을 때만. 집 문 앞에 표시한다
+		float sleeperX = 0.0f;
+		float sleeperY = 0.0f;
+		if (SleeperMapPoint(region, sleeperX, sleeperY))
 		{
-			DrawMapMarker(renderer, kMarkSleeper,
-			              mapX(TileToWorld(region.sleeperTileX)), mapY(TileToWorld(region.sleeperTileY)),
-			              region.warmth);
+			DrawMapMarker(renderer, kMarkSleeper, mapX(sleeperX), mapY(sleeperY), region.warmth);
 		}
 
 		// 종탑은 본 적이 있거나, 그 마을 사람에게서 위치를 들었으면 표시한다.
@@ -234,7 +234,7 @@ void Game::DrawMinimap(Renderer* renderer)
 	{
 		if (actor.Name() == "Bonfire" || actor.Name() == "Torch")
 		{
-			DrawMapMarker(renderer, kMarkFire, mapX(actor.WorldX()), mapY(actor.WorldY()), 0.0f);
+			DrawMapMarker(renderer, kMarkFire, mapX(OnMap(actor.WorldX(), actor.WorldY()).first), mapY(OnMap(actor.WorldX(), actor.WorldY()).second), 0.0f);
 		}
 	});
 
@@ -242,13 +242,13 @@ void Game::DrawMinimap(Renderer* renderer)
 	{
 		if (const VillagerActor* member = FindVillager(m_Party[i]))
 		{
-			DrawMapMarker(renderer, kMarkParty, mapX(member->WorldX()), mapY(member->WorldY()), 0.0f);
+			DrawMapMarker(renderer, kMarkParty, mapX(OnMap(member->WorldX(), member->WorldY()).first), mapY(OnMap(member->WorldX(), member->WorldY()).second), 0.0f);
 		}
 	}
 
 	if (HasCompanion())
 	{
-		DrawMapMarker(renderer, kMarkCompanion, mapX(m_Companion->WorldX()), mapY(m_Companion->WorldY()), 0.0f);
+		DrawMapMarker(renderer, kMarkCompanion, mapX(OnMap(m_Companion->WorldX(), m_Companion->WorldY()).first), mapY(OnMap(m_Companion->WorldX(), m_Companion->WorldY()).second), 0.0f);
 	}
 
 	// 적. 종탑지기는 따로 크게 표시한다.
@@ -260,7 +260,7 @@ void Game::DrawMinimap(Renderer* renderer)
 			continue;
 		}
 		DrawMapMarker(renderer, enemy->IsWarden() ? kMarkWarden : kMarkEnemy,
-		              mapX(enemy->WorldX()), mapY(enemy->WorldY()), 0.0f);
+		              mapX(OnMap(enemy->WorldX(), enemy->WorldY()).first), mapY(OnMap(enemy->WorldX(), enemy->WorldY()).second), 0.0f);
 	}
 
 	// 나 — 바라보는 쪽을 가리키는 화살표
@@ -338,8 +338,8 @@ void Game::UpdateBigMap()
 	}
 	if (KeyPressed(' '))
 	{
-		m_BigMap.centerX = m_PlayerX;
-		m_BigMap.centerY = m_PlayerY;
+		m_BigMap.centerX = m_AnchorX;
+		m_BigMap.centerY = m_AnchorY;
 	}
 
 	if (m_MousePressed[Input::kMouseLeft])
@@ -406,10 +406,11 @@ void Game::DrawBigMap(Renderer* renderer)
 		const float towerX = toX(TileToWorld(region.towerTileX));
 		const float towerY = toY(TileToWorld(region.towerTileY));
 
-		if (!region.woken && (region.heard || m_Explored.IsSeen(region.sleeperTileX, region.sleeperTileY)))
+		float sleeperX = 0.0f;
+		float sleeperY = 0.0f;
+		if (SleeperMapPoint(region, sleeperX, sleeperY))
 		{
-			DrawMapMarker(renderer, kMarkSleeper, toX(TileToWorld(region.sleeperTileX)),
-			              toY(TileToWorld(region.sleeperTileY)), region.warmth);
+			DrawMapMarker(renderer, kMarkSleeper, toX(sleeperX), toY(sleeperY), region.warmth);
 		}
 		if (region.rung || region.woken || region.heard || m_Explored.IsSeen(region.towerTileX, region.towerTileY))
 		{
@@ -430,26 +431,26 @@ void Game::DrawBigMap(Renderer* renderer)
 	{
 		if (actor.Name() == "Bonfire" || actor.Name() == "Torch")
 		{
-			DrawMapMarker(renderer, kMarkFire, toX(actor.WorldX()), toY(actor.WorldY()), 0.0f);
+			DrawMapMarker(renderer, kMarkFire, toX(OnMap(actor.WorldX(), actor.WorldY()).first), toY(OnMap(actor.WorldX(), actor.WorldY()).second), 0.0f);
 		}
 	});
 	for (size_t i = 0; i < m_Party.size(); ++i)
 	{
 		if (const VillagerActor* member = FindVillager(m_Party[i]))
 		{
-			DrawMapMarker(renderer, kMarkParty, toX(member->WorldX()), toY(member->WorldY()), 0.0f);
+			DrawMapMarker(renderer, kMarkParty, toX(OnMap(member->WorldX(), member->WorldY()).first), toY(OnMap(member->WorldX(), member->WorldY()).second), 0.0f);
 		}
 	}
 	if (HasCompanion())
 	{
-		DrawMapMarker(renderer, kMarkCompanion, toX(m_Companion->WorldX()), toY(m_Companion->WorldY()), 0.0f);
+		DrawMapMarker(renderer, kMarkCompanion, toX(OnMap(m_Companion->WorldX(), m_Companion->WorldY()).first), toY(OnMap(m_Companion->WorldX(), m_Companion->WorldY()).second), 0.0f);
 	}
 
 	const Color outline = { 0.01f, 0.01f, 0.02f, 0.95f };
 	const Color me = { 0.97f, 0.92f, 0.80f, 1.0f };
 	const float pointing = -1.5708f * m_Player->Facing();
-	const float meX = toX(m_PlayerX);
-	const float meY = toY(m_PlayerY);
+	const float meX = toX(m_AnchorX);
+	const float meY = toY(m_AnchorY);
 	renderer->DrawCircle(meX, meY, 11.0f, Color{ me.r, me.g, me.b, 0.18f + 0.1f * std::sin(m_Time * 4.0f) });
 	renderer->DrawTriangle(meX, meY, 14.0f, 14.0f, outline, pointing);
 	renderer->DrawTriangle(meX, meY, 9.5f, 10.0f, me, pointing);

@@ -33,6 +33,7 @@ uniform float u_Glow;                       // 이 값 이상으로 통째로 �
 out vec3  v_Color;
 out vec3  v_Normal;
 out float v_Emissive;
+out float v_Height;   // 땅에서의 높이(타일). 들어간 집의 윗부분을 잘라 낼 때 쓴다
 
 void main()
 {
@@ -44,6 +45,7 @@ void main()
 
 	vec3 world = vec3(dot(r0, p), dot(r1, p), dot(r2, p));
 	v_Normal = vec3(dot(r0.xyz, a_Normal), dot(r1.xyz, a_Normal), dot(r2.xyz, a_Normal));
+	v_Height = world.y;
 	gl_Position = u_ViewProj * vec4(world, 1.0);
 
 	int slot = int(a_Slot + 0.5);

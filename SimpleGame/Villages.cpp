@@ -5,6 +5,7 @@
 #include "Art.h"
 #include "Professions.h"
 #include "Regions.h"
+#include "Renderer.h"
 #include "SceneGraph.h"
 
 #include <algorithm>
@@ -90,6 +91,7 @@ bool Game::IsPopulated(int village) const
 
 int Game::VillageOf(float worldX, float worldY) const
 {
+	ToOutside(worldX, worldY);   // 집 안이면 그 집이 선 마을
 	return m_Regions.VillageIndex(Regions::RegionOfTile(FloorToInt(worldX / kTileSize)),
 	                              Regions::RegionOfTile(FloorToInt(worldY / kTileSize)));
 }
@@ -115,7 +117,7 @@ void Game::NoteTheft(int village)
 
 int Game::NearestPopulatedVillage() const
 {
-	const int village = VillageOf(m_PlayerX, m_PlayerY);
+	const int village = VillageOf(m_AnchorX, m_AnchorY);
 	return IsPopulated(village) ? village : -1;
 }
 
@@ -161,7 +163,7 @@ VillagerActor* Game::SpawnVillager(int village, Profession profession, int perkI
 		// 빈집이 없다. 광장 가에 머문다.
 		doorX = centerX + RandomRange(-220.0f, 220.0f);
 		doorY = centerY + RandomRange(140.0f, 260.0f);
-		for (int tries = 0; tries < 12 && IsBodyBlocked(doorX, doorY, 9.0f); ++tries)
+		for (int tries = 0; tries < 12 && (IsBodyBlocked(doorX, doorY, 9.0f) || IsIndoors(doorX, doorY)); ++tries)
 		{
 			doorX += RandomRange(-40.0f, 40.0f);
 			doorY += RandomRange(-40.0f, 40.0f);
@@ -204,7 +206,7 @@ bool Game::ClaimHouse(int village, Profession profession, float& doorX, float& d
 	for (size_t i = 0; i < houses.size(); ++i)
 	{
 		const World::House& house = houses[i];
-		if (house.ruined || m_Houses.count(HouseKeyOf(house.tileX, house.tileY)) != 0)
+		if (IsRuined(house) || m_Houses.count(HouseKeyOf(house.tileX, house.tileY)) != 0)
 		{
 			continue;
 		}
@@ -231,6 +233,7 @@ bool Game::ClaimHouse(int village, Profession profession, float& doorX, float& d
 	const World::House& house = houses[static_cast<size_t>(best)];
 	key = HouseKeyOf(house.tileX, house.tileY);
 	m_Houses[key] = house;
+	m_Interiors.erase(key);   // 사람이 들면 방이 살림집으로 바뀐다
 
 	int tileX = 0;
 	int tileY = 0;
@@ -243,6 +246,7 @@ bool Game::ClaimHouse(int village, Profession profession, float& doorX, float& d
 void Game::ReleaseHouse(long long key)
 {
 	m_Houses.erase(key);
+	m_Interiors.erase(key);
 }
 
 void Game::DoorOf(long long key, float& doorX, float& doorY) const
@@ -271,6 +275,10 @@ bool Game::FindPath(float fromX, float fromY, float toX, float toY,
                     std::vector<std::pair<float, float> >& out) const
 {
 	out.clear();
+
+	// 집 안에서 나서는 길은 문 밖에서 시작한다(나설 때 문 밖으로 옮겨 선다). 길은 바깥에만 난다
+	ToOutside(fromX, fromY);
+	ToOutside(toX, toY);
 
 	auto walkable = [&](int tileX, int tileY) { return !m_World.IsBlocked(tileX, tileY); };
 
@@ -475,6 +483,10 @@ void Game::UpdateVillageLife(int village, VillageLife& life)
 	life.danger = 0.35f * static_cast<float>(village) + 0.5f * life.thefts
 	            + ((residents > 0) ? 2.0f * hurt / static_cast<float>(residents) : 0.0f);
 
+	// 마을 살림과 폐가 고치기, 새 식구
+	UpdateRepairs(village, life);
+	ArriveSettler(village, life);
+
 	// 이웃 마을에 편지를 쓴다. 전령이 다음 일행 편에 들고 간다.
 	life.mailTimer -= 1.0f;
 	if (life.mailTimer <= 0.0f)
@@ -551,6 +563,19 @@ void Game::SpreadNews(int toVillage, int aboutVillage)
 		{
 			desire -= 0.3f;   // 호위는 길을 오가며 번다
 		}
+
+		// 친한 이웃이 있으면 떠나기 아쉽다
+		int friends = 0;
+		for (size_t k = 0; k < m_Villagers.size() && friends < 3; ++k)
+		{
+			const VillagerActor* other = m_Villagers[k];
+			if (other != villager && other->Village() == toVillage && !other->IsDead()
+			    && Bond(villager->Id(), other->Id()) >= 60)
+			{
+				++friends;
+			}
+		}
+		desire -= 0.12f * static_cast<float>(friends);
 
 		if (desire > 0.55f && Roll(35))
 		{
@@ -889,7 +914,7 @@ void Game::UpdateTrips(float deltaSeconds)
 		// 화면 밖 숲길의 습격. 플레이어가 멀리 있으면 진짜 적이 나오지 않으므로
 		// 대신 굴린다. 호위의 힘이 어둠보다 세면 호위가 쫓아내고 현상금을 받는다.
 		VillagerActor* leader = members[0];
-		if (Distance(leader->WorldX(), leader->WorldY(), m_PlayerX, m_PlayerY) > 1600.0f
+		if (Distance(leader->WorldX(), leader->WorldY(), m_AnchorX, m_AnchorY) > 1600.0f
 		    && BeaconBrightness(leader->WorldX(), leader->WorldY()) <= 0.0f)
 		{
 			trip.ambush -= deltaSeconds;
@@ -1076,4 +1101,471 @@ void Game::DeliverPlayerLetter(VillagerActor* receiver)
 	              + "번째 마을 소식이구먼. 수고했네.";
 	m_Trade.replyTime = 5.0f;
 	m_Letter = LetterState();
+}
+
+// ═══ 하루 ═════════════════════════════════════════════════════════
+//
+// 하루는 6분. 0이 새벽이고 0.78부터 이튿날 0.03까지가 밤이다.
+// 밤이면 사람들이 집에 들어가 자고, 경비와 밤을 새우는 사람만 밖에 남는다.
+//
+float Game::DayPhase() const
+{
+	const float phase = std::fmod(m_Clock, kDaySeconds) / kDaySeconds;
+	return (phase < 0.0f) ? phase + 1.0f : phase;
+}
+
+bool Game::IsNight() const
+{
+	const float phase = DayPhase();
+	return phase >= 0.78f || phase < 0.03f;
+}
+
+int Game::Day() const
+{
+	return static_cast<int>(m_Clock / kDaySeconds) + 1;
+}
+
+void Game::DrawClock(Renderer* renderer)
+{
+	const float phase = DayPhase();
+	const char* part = IsNight() ? "밤" : (phase < 0.25f ? "아침" : (phase < 0.62f ? "낮" : "저녁"));
+	const std::string text = std::to_string(Day()) + "일째 · " + part;
+
+	const float size = 14.0f;
+	const float width = renderer->MeasureLabel(text, size);
+	if (width <= 0.0f)
+	{
+		return;
+	}
+	// 화면 위 가운데. 왼쪽 위는 체력, 오른쪽 위는 미니맵과 범례가 쓴다
+	const float boxWidth = width + 34.0f;
+	const float right = boxWidth * 0.5f;
+	const float centerY = m_WindowHeight * 0.5f - 22.0f;
+	const Color backing = { 0.02f, 0.022f, 0.03f, 0.7f };
+	renderer->DrawRoundRect(right - boxWidth * 0.5f, centerY, boxWidth, 22.0f, 11.0f, backing);
+
+	// 해 · 달
+	const float iconX = right - boxWidth + 13.0f;
+	if (IsNight())
+	{
+		renderer->DrawCircle(iconX, centerY, 5.5f, Color{ 0.85f, 0.88f, 1.0f, 1.0f }, 0.3f);
+		renderer->DrawCircle(iconX + 2.6f, centerY + 1.8f, 4.6f, backing);   // 초승달
+	}
+	else
+	{
+		renderer->DrawCircle(iconX, centerY, 5.0f, Tint(kFlame, 1.0f), 0.6f);
+	}
+	renderer->DrawLabel(text, size, right - width - 9.0f, centerY + 8.0f, Tint(kFlameCore, 0.95f));
+}
+
+// ═══ 이웃 사이 ════════════════════════════════════════════════════
+
+long long Game::BondKey(int a, int b)
+{
+	const int low = std::min(a, b);
+	const int high = std::max(a, b);
+	return (static_cast<long long>(low) << 32) | static_cast<long long>(static_cast<unsigned int>(high));
+}
+
+int Game::Bond(int a, int b) const
+{
+	if (a < 0 || b < 0 || a == b)
+	{
+		return 0;
+	}
+	auto found = m_Bonds.find(BondKey(a, b));
+	return (found != m_Bonds.end()) ? found->second : 0;
+}
+
+void Game::AddBond(int a, int b, int amount)
+{
+	if (a < 0 || b < 0 || a == b)
+	{
+		return;
+	}
+	int& bond = m_Bonds[BondKey(a, b)];
+	bond = std::max(0, std::min(100, bond + amount));
+}
+
+namespace
+{
+	// 수다의 첫마디. 마을 사정과 하루의 때와 말하는 사람의 일에 따라 고른다
+	std::string OpeningLine(const VillagerActor* speaker, bool evening, bool night, float thefts,
+	                        bool repairing, int bond, int rumorAbout, unsigned int roll)
+	{
+		std::vector<std::string> lines;
+		lines.push_back("오늘은 조용하군");
+		lines.push_back("종소리 들었어?");
+		lines.push_back("안개가 좀 걷힌 것 같아");
+		if (evening)
+		{
+			lines.push_back("곧 해가 지겠어");
+			lines.push_back("오늘 밤은 일찍 자야지");
+		}
+		if (night)
+		{
+			lines.push_back("아직 안 잤어?");
+		}
+		if (thefts > 0.8f)
+		{
+			lines.push_back("요즘 도둑이 들끓어");
+			lines.push_back("지갑 조심하게");
+		}
+		if (repairing)
+		{
+			lines.push_back("폐가를 고친다지?");
+			lines.push_back("빈집에 누가 들어올까");
+		}
+		if (bond >= 60)
+		{
+			lines.push_back("역시 자네뿐이야");
+			lines.push_back("내일 또 보세");
+		}
+		if (rumorAbout >= 0)
+		{
+			lines.push_back(std::to_string(rumorAbout + 1) + "번째 마을 소식 들었어?");
+		}
+		switch (speaker->GetProfession())
+		{
+		case Profession::Hunter:     lines.push_back("숲에 어둠이 짙어"); break;
+		case Profession::Guard:      lines.push_back("밤엔 내가 지킬게"); break;
+		case Profession::Merchant:   lines.push_back("물건이 새로 들어왔어"); break;
+		case Profession::Doctor:     lines.push_back("다친 데는 없지?"); break;
+		case Profession::Knight:     lines.push_back("호위 일거리 없나"); break;
+		case Profession::Adventurer: lines.push_back("다음 마을까지 가 볼까"); break;
+		case Profession::Courier:    lines.push_back("편지가 밀렸어"); break;
+		default: break;
+		}
+		return lines[roll % lines.size()];
+	}
+
+	const char* ReplyLine(int bond, unsigned int roll)
+	{
+		static const char* const kCold[] = { "그런가", "글쎄", "음…" };
+		static const char* const kWarm[] = { "그러게 말이야", "맞아 맞아", "하하, 그렇지" };
+		return (bond >= 40) ? kWarm[roll % 3] : kCold[roll % 3];
+	}
+}
+
+void Game::Converse(VillagerActor* a, VillagerActor* b)
+{
+	if (a == NULL || b == NULL)
+	{
+		return;
+	}
+	const float seconds = RandomRange(4.0f, 7.0f);
+	if (!b->JoinChat(a->Id(), seconds))
+	{
+		return;
+	}
+	a->BeginChat(b->Id(), seconds);
+
+	const int before = Bond(a->Id(), b->Id());
+	AddBond(a->Id(), b->Id(), 6);
+
+	// 플레이어 가까이에서만 말이 보인다. 멀리서 오가는 수다는 세계 속에서 조용히 흘러간다
+	const bool heard = Distance(a->WorldX(), a->WorldY(), m_PlayerX, m_PlayerY) < 900.0f;
+	if (heard)
+	{
+		auto life = m_Lives.find(a->Village());
+		const float thefts = (life != m_Lives.end()) ? life->second.thefts : 0.0f;
+		const bool repairing = (life != m_Lives.end()) && life->second.repairHouse >= 0;
+		int rumorAbout = -1;
+		if (life != m_Lives.end() && !life->second.rumors.empty())
+		{
+			rumorAbout = life->second.rumors[m_Random() % life->second.rumors.size()].about;
+		}
+		const float phase = DayPhase();
+		const std::string opening = OpeningLine(a, phase > 0.66f && !IsNight(), IsNight(), thefts, repairing,
+		                                        before, rumorAbout, static_cast<unsigned int>(m_Random()));
+		const float speech[3] = { 0.93f, 0.9f, 0.82f };
+		SpawnFloatingText(a->WorldX(), a->WorldY() - 62.0f, opening, -1, speech, 12.0f);
+		SpawnFloatingText(b->WorldX(), b->WorldY() - 48.0f, ReplyLine(before, static_cast<unsigned int>(m_Random())),
+		                  -1, speech, 11.0f);
+	}
+
+	// 가까운 사이면 가끔 작은 선물을 건넨다. 돈이 마을 안에서 돈다
+	if (before >= 50 && a->Gold() >= 20 && Roll(25))
+	{
+		const int gift = a->TakeGold(3);
+		b->AddGold(gift);
+		AddBond(a->Id(), b->Id(), 4);
+		if (heard)
+		{
+			SpawnFloatingText(b->WorldX(), b->WorldY() - 70.0f, "선물", gift, kGold, 12.0f);
+		}
+	}
+}
+
+// ═══ 폐가 고치기 · 새 식구 ════════════════════════════════════════
+//
+// 넉넉한 사람이 마을 살림에 조금씩 보탠다. 살림이 모이면 마을은 폐가 하나를
+// 고치기로 하고, 손이 빈 사람들이 낮마다 가서 일한다. 다 고친 집은 멀쩡한 집이
+// 되어 창에 불이 들어올 수 있고, 살 만한 마을에는 숲길을 건너 새 식구가 온다.
+//
+namespace
+{
+	const int kRepairCost = 40;        // 폐가 하나를 고치기로 하는 데 드는 살림
+	const float kRepairWork = 14.0f;   // 일손이 한 번 일할 때 1
+
+	bool CanRepair(const VillagerActor* villager)
+	{
+		switch (villager->GetProfession())
+		{
+		case Profession::Commoner:
+		case Profession::Guard:
+		case Profession::Knight:
+		case Profession::Adventurer:
+			return true;
+		default:
+			return false;   // 가게 주인은 가게를 비우지 않는다
+		}
+	}
+}
+
+bool Game::RepairSpot(int village, long long houseKey, float& worldX, float& worldY)
+{
+	auto life = m_Lives.find(village);
+	if (houseKey < 0 || life == m_Lives.end() || life->second.repairHouse != houseKey)
+	{
+		return false;
+	}
+	const int tileX = static_cast<int>(static_cast<unsigned int>(houseKey & 0xffffffffLL));
+	const int tileY = static_cast<int>(houseKey >> 32);
+	const World::House* house = m_World.HouseAt(tileX, tileY);
+	if (house == NULL)
+	{
+		return false;
+	}
+	const float tile = static_cast<float>(kTileSize);
+	worldX = RandomRange((house->tileX + 0.3f) * tile, (house->tileX + house->width - 0.3f) * tile);
+	worldY = (house->tileY + house->depth) * tile + RandomRange(12.0f, 20.0f);
+	return true;
+}
+
+void Game::AddRepairWork(int village, long long houseKey, float amount)
+{
+	auto found = m_Lives.find(village);
+	if (found == m_Lives.end() || houseKey < 0 || found->second.repairHouse != houseKey)
+	{
+		return;
+	}
+	VillageLife& life = found->second;
+	life.repairWork += amount;
+	if (life.repairWork < kRepairWork)
+	{
+		return;
+	}
+
+	// 다 고쳤다. 이제 멀쩡한 집이다 — 모델도 가구도 새로 정해진다
+	m_RepairedHouses.insert(houseKey);
+	m_Interiors.erase(houseKey);
+	++life.repairs;
+	life.repairHouse = -1;
+	life.repairWork = 0.0f;
+
+	const int tileX = static_cast<int>(static_cast<unsigned int>(houseKey & 0xffffffffLL));
+	const int tileY = static_cast<int>(houseKey >> 32);
+	const float x = TileToWorld(tileX);
+	const float y = TileToWorld(tileY);
+	if (Distance(x, y, m_PlayerX, m_PlayerY) < 1000.0f)
+	{
+		SpawnFloatingText(x, y - 40.0f, "폐가를 다 고쳤다!", -1, kGold, 16.0f);
+	}
+}
+
+void Game::UpdateRepairs(int village, VillageLife& life)
+{
+	const bool night = IsNight();
+
+	// 넉넉한 사람이 살림에 조금씩 보탠다(한 사람이 대략 30초에 2골드)
+	for (VillagerActor* villager : m_Villagers)
+	{
+		if (villager->Village() == village && !villager->IsDead() && villager->Trip() < 0 && !villager->IsHired()
+		    && villager->Gold() > 30 && Roll(3))
+		{
+			life.fund += villager->TakeGold(2);
+		}
+	}
+
+	// 살림이 모였으면 고칠 폐가를 고른다. 광장에 가까운 것부터
+	if (life.repairHouse < 0 && life.fund >= kRepairCost && !night)
+	{
+		int regionX = 0;
+		int regionY = 0;
+		m_Regions.VillagePosition(village, regionX, regionY);
+		const int span = Regions::RegionTileSpan();
+		std::vector<World::House> houses;
+		std::vector<World::Tree> trees;
+		m_World.CollectStructures(regionX * span + World::kWallLow + 1, regionY * span + World::kWallLow + 1,
+		                          regionX * span + World::kWallHigh - 1, regionY * span + World::kWallHigh - 1,
+		                          houses, trees);
+		float centerX = 0.0f;
+		float centerY = 0.0f;
+		VillageCenter(village, centerX, centerY);
+
+		const World::House* best = NULL;
+		float bestDistance = 1.0e30f;
+		for (const World::House& house : houses)
+		{
+			if (!IsRuined(house))
+			{
+				continue;
+			}
+			const float distance = Distance(TileToWorld(house.tileX), TileToWorld(house.tileY), centerX, centerY);
+			if (distance < bestDistance)
+			{
+				bestDistance = distance;
+				best = &house;
+			}
+		}
+		if (best != NULL)
+		{
+			life.repairHouse = World::HouseKey(*best);
+			life.repairWork = 0.0f;
+			life.fund -= kRepairCost;
+			if (Distance(centerX, centerY, m_PlayerX, m_PlayerY) < 1200.0f)
+			{
+				SpawnFloatingText(centerX, centerY - 70.0f, "마을이 폐가를 고치기로 했다", -1, kGold, 14.0f);
+			}
+		}
+	}
+
+	// 일손을 부른다. 한 번에 둘까지, 낮에만
+	if (life.repairHouse >= 0 && !night)
+	{
+		int workers = 0;
+		for (const VillagerActor* villager : m_Villagers)
+		{
+			if (villager->RepairKey() == life.repairHouse && !villager->IsDead())
+			{
+				++workers;
+			}
+		}
+		if (workers < 2 && Roll(25))
+		{
+			for (VillagerActor* villager : m_Villagers)
+			{
+				if (villager->Village() != village || villager->IsDead() || villager->IsBusy()
+				    || villager->RepairKey() >= 0 || villager->IsChatting() || !CanRepair(villager))
+				{
+					continue;
+				}
+				float x = 0.0f;
+				float y = 0.0f;
+				if (RepairSpot(village, life.repairHouse, x, y))
+				{
+					villager->AssignRepair(life.repairHouse, x, y);
+				}
+				break;
+			}
+		}
+	}
+}
+
+void Game::ArriveSettler(int village, VillageLife& life)
+{
+	life.settlerTimer -= 1.0f;
+	if (life.settlerTimer > 0.0f)
+	{
+		return;
+	}
+	life.settlerTimer = RandomRange(100.0f, 160.0f);
+	if (life.residents >= kVillageCapacity || life.prosperity < 6.0f || IsNight())
+	{
+		return;
+	}
+
+	// 숲길 쪽 문으로 들어온다
+	const int toward = (village > 0) ? village - 1 : village + 1;
+	float gateX = 0.0f;
+	float gateY = 0.0f;
+	if (!GatePoint(village, toward, gateX, gateY))
+	{
+		return;
+	}
+
+	static const Profession kSettlers[] =
+	{
+		Profession::Commoner, Profession::Commoner, Profession::Commoner, Profession::Hunter, Profession::Guard
+	};
+	const Profession profession = kSettlers[m_Random() % (sizeof(kSettlers) / sizeof(kSettlers[0]))];
+
+	// 빈집이 있어야 온다(고친 폐가도 빈집이다)
+	float doorX = 0.0f;
+	float doorY = 0.0f;
+	long long key = -1;
+	if (!ClaimHouse(village, profession, doorX, doorY, key))
+	{
+		return;
+	}
+
+	float centerX = 0.0f;
+	float centerY = 0.0f;
+	VillageCenter(village, centerX, centerY);
+	VillagerActor* settler = static_cast<VillagerActor*>(m_Scene.Spawn(std::unique_ptr<Actor>(
+		new VillagerActor(gateX, gateY, static_cast<unsigned int>(m_Random()), profession))));
+	settler->AttachToGame(this, village, centerX, centerY);
+	settler->Relocate(village, centerX, centerY, doorX, doorY, key);
+	SendHome(settler, gateX, gateY);
+
+	if (Distance(gateX, gateY, m_PlayerX, m_PlayerY) < 1200.0f)
+	{
+		SpawnFloatingText(gateX, gateY - 62.0f, "새 식구가 이사 왔다", -1, kGold, 14.0f);
+	}
+}
+
+// ═══ 집에 드나들기 ════════════════════════════════════════════════
+
+bool Game::SendIndoors(VillagerActor* villager)
+{
+	std::vector<std::pair<float, float> > inward;
+	if (villager == NULL || !HouseEntry(villager->HouseKey(), inward))
+	{
+		return false;
+	}
+	// 문 앞까지 걷는다. 문 앞에 닿으면(SettleIndoors) 방 안으로 들어선다
+	std::vector<std::pair<float, float> > path;
+	if (!FindPath(villager->WorldX(), villager->WorldY(), inward[0].first, inward[0].second, path))
+	{
+		path.clear();
+	}
+	path.push_back(inward[0]);
+	villager->SetPath(path);
+	return true;
+}
+
+bool Game::StepIndoors(VillagerActor* villager)
+{
+	std::vector<std::pair<float, float> > inward;
+	if (villager == NULL || !HouseEntry(villager->HouseKey(), inward))
+	{
+		return false;
+	}
+	if (IsIndoors(villager->WorldX(), villager->WorldY())
+	    || Distance(villager->WorldX(), villager->WorldY(), inward[0].first, inward[0].second) > 40.0f)
+	{
+		return false;
+	}
+	villager->SetPosition(inward[2].first, inward[2].second);   // 침대 앞
+	villager->ClearPath();
+	return true;
+}
+
+bool Game::SendOutdoors(VillagerActor* villager)
+{
+	std::vector<std::pair<float, float> > inward;
+	if (villager == NULL || !HouseEntry(villager->HouseKey(), inward))
+	{
+		return false;
+	}
+	// 문 밖에 나서서 집 앞으로
+	if (IsIndoors(villager->WorldX(), villager->WorldY()))
+	{
+		villager->SetPosition(inward[0].first, inward[0].second);
+	}
+	std::vector<std::pair<float, float> > path;
+	path.push_back(std::make_pair(villager->HomeX(), villager->HomeY()));
+	villager->SetPath(path);
+	return true;
 }

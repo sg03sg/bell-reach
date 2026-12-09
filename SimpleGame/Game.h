@@ -1,6 +1,7 @@
 #pragma once
 
 #include <deque>
+#include <set>
 #include <random>
 #include <string>
 #include <unordered_map>
@@ -11,6 +12,7 @@
 #include "Actor.h"
 #include "Combat.h"
 #include "ExploredMap.h"
+#include "Interior.h"
 #include "Items.h"
 #include "LightGrid.h"
 #include "ModelData.h"
@@ -87,6 +89,13 @@ public:
 	// 고용한 모험가들(마을 사람 번호). 줄 선 차례대로다.
 	const std::vector<int>& Party() const { return m_Party; }
 
+	// 개발용 캡처(--shot-house): 사람이 사는 가까운 집에 플레이어를 들여보낸다.
+	// night이면 밤으로 돌리고 그 집 사람을 침대 앞에 재운다
+	void DebugEnterHouse(bool night);
+	// 개발용 캡처(--shot-search · --shot-sleeper): 둘째 마을의 단서가 남은 집(쓰러진 사람이나 벽 글씨가
+	// 있으면 그 집) / 굳은 사람이 있는 집에 들어가 그 앞에 선다
+	void DebugSearchHouse(bool sleeper);
+
 	// 3D 모델 · 리그 · 애니메이션(./Models)과 그리는 쪽
 	const ModelLibrary& Models() const { return m_Models; }
 	ModelRenderer& ModelDrawer() { return m_ModelRenderer; }
@@ -108,6 +117,73 @@ public:
 	bool IsBodyBlocked(float worldX, float worldY, float halfSize) const;
 	// 축을 나눠 옮긴다. 벽에 부딪히면 미끄러지고, 원하면 종소리가 닿는 곳을 피한다.
 	bool MoveBody(float& x, float& y, float dx, float dy, float radius, bool avoidBeacons) const;
+
+	// ── 집 안(Interior.h) ──
+	// 집 안은 바깥과 떨어진 곳이다. 문으로 들어서면 "방 띠"(월드 y가 아주 큰 곳)에 놓인 그 집의 방으로
+	// 옮겨 간다. 방은 바깥에서 보는 집보다 넓다(가로 2w+2 · 세로 2d+2칸). 바깥의 집 칸은 통째로 막혀 있다.
+	// 방 띠의 좌표로 지형(World)을 묻지 않는다 — 세계 쪽 일(구역 · 마을 · 지도 · 적이 나오는 곳)은
+	// ToOutside로 문 밖 자리로 바꿔 묻는다.
+	static bool InPocketBand(float worldY);
+	const World::House* HouseAtWorld(float worldX, float worldY) const;   // 이 자리가 어느 집의 방 안인가
+	bool IsIndoors(float worldX, float worldY) const { return InPocketBand(worldY); }
+	const World::House* PlayerHouse() const { return m_PlayerInside ? &m_PlayerHouse : NULL; }
+	bool IsPlayerIn(const World::House& house) const;
+	// 방의 가운데(월드 px). Interior의 방 좌표(타일, 가운데가 0)에 tile을 곱해 더하면 월드 자리다
+	void RoomCenter(const World::House& house, float& worldX, float& worldY) const;
+	// 문 밖(바깥 집 앞) · 문 안(방의 앞벽 바로 안쪽)
+	void DoorOutside(const World::House& house, float& worldX, float& worldY) const;
+	void DoorInside(const World::House& house, float& worldX, float& worldY) const;
+	// 방 띠의 자리면 그 집 문 밖으로 바꾸고 true. 바깥 자리는 그대로 두고 false
+	bool ToOutside(float& worldX, float& worldY) const;
+	// 플레이어가 세계의 어디쯤 있는가. 집 안이면 그 집 문 밖이다
+	float AnchorX() const { return m_AnchorX; }
+	float AnchorY() const { return m_AnchorY; }
+	// 무너진 집인가. 마을 사람들이 고친 폐가는 더 이상 무너진 집이 아니다
+	bool IsRuined(const World::House& house) const;
+	RoomStyle StyleOf(const World::House& house) const;
+	// 가구 배치. 수색 판의 단서(쓰러진 사람 · 벽 글씨)도 여기 든다
+	const std::vector<FurnitureSpot>& InteriorOf(const World::House& house) const;
+	// 방 안의 밝기(0~1). 사람 사는 집은 화덕과 창으로 밝고, 빈집은 등불을 비춰야 보인다
+	float RoomLight(const World::House& house) const;
+	// 집 key로 드나드는 자리: [0] 문 밖 · [1] 문 안 · [2] 쉬는 자리(침대 앞). 모르는 집이면 false
+	bool HouseEntry(long long key, std::vector<std::pair<float, float> >& inward) const;
+	// 그 집에 사는 사람(없으면 NULL)
+	const VillagerActor* HouseOwner(long long key) const;
+	// 마을 사람을 제 집 문 앞까지 걷게 한다 / 문 앞에 닿았으면 방 안 침대 앞으로 들인다 /
+	// 방에서 문 밖으로 내보내 집 앞까지 걷게 한다. 집이 없으면(또는 문 앞이 아니면) false
+	bool SendIndoors(VillagerActor* villager);
+	bool StepIndoors(VillagerActor* villager);
+	bool SendOutdoors(VillagerActor* villager);
+	// 방 띠에 있는 사람을 그 집 문 밖에 세운다. 길을 따라 바깥으로 가야 하는데 아직 방 안일 때 쓴다
+	bool StepOutside(float& worldX, float& worldY) const { return ToOutside(worldX, worldY); }
+
+	// ── 1막 수색(Search.cpp) ──
+	// 종을 울리지 않은 마을의 집은 비어 있다. 대개 아무것도 없고, 몇 집에는 쓸 만한 것이,
+	// 몇 집에는 굳은 사람이 있는 집을 좁혀 주는 단서가, 한두 집에는 숨어 있던 어둠이 있다.
+	// 굳은 사람은 그 마을의 집 한 채 안에 있다.
+	bool SleeperPosition(const Regions::Region& region, float& worldX, float& worldY) const;
+	// 지도에 굳은 사람을 표시할 자리(문 밖). 아직 모르면 false
+	bool SleeperMapPoint(const Regions::Region& region, float& worldX, float& worldY) const;
+	// 이 집의 이 가구를 이미 뒤졌는가
+	bool IsSearched(const World::House& house, int spotIndex) const;
+	// 그 폐가를 아직 고치는 중이면 일할 자리(앞벽 앞 어딘가)를 주고 true
+	bool RepairSpot(int village, long long houseKey, float& worldX, float& worldY);
+
+	// ── 하루 ──
+	// 세계는 플레이어가 가만히 있어도 흘러간다. 하루는 6분이고 밤에는 사람들이 집에 들어가 잔다.
+	static constexpr float kDaySeconds = 360.0f;
+	float DayPhase() const;     // 0~1. 0이 새벽, 0.5가 한낮
+	bool IsNight() const;
+	int Day() const;            // 1일째부터
+
+	// ── 이웃 사이 ──
+	// 마을 사람끼리 얼마나 가까운가(0~100). 수다를 떨면 오르고 도둑맞으면 내려간다.
+	int Bond(int a, int b) const;
+	void AddBond(int a, int b, int amount);
+	// a가 b에게 말을 걸었다. 둘이 잠시 서서 이야기하고, 가까우면 선물을 건넨다
+	void Converse(VillagerActor* a, VillagerActor* b);
+	// 고치는 중인 폐가에서 하루치 일을 했다
+	void AddRepairWork(int village, long long houseKey, float amount);
 
 	// 빛
 	float BeaconBrightness(float worldX, float worldY) const;
@@ -227,6 +303,13 @@ private:
 		float mailTimer = 60.0f;     // 다음 편지를 쓰기까지
 		bool mailTo[2] = { false, false };   // [0] 앞 마을로, [1] 다음 마을로 부칠 편지
 		std::vector<Rumor> rumors;   // 이웃 마을에서 온 소식
+
+		// 마을 살림. 넉넉한 사람이 조금씩 내고, 모이면 폐가를 고친다
+		int fund = 0;
+		int repairs = 0;             // 지금까지 고친 집
+		long long repairHouse = -1;  // 고치는 중인 폐가(-1이면 없다)
+		float repairWork = 0.0f;     // 쌓인 일(kRepairWork가 되면 다 고쳤다)
+		float settlerTimer = 90.0f;  // 빈집이 있고 살 만하면 새 식구가 숲길을 건너온다
 	};
 
 	// 숲길을 건너는 일행
@@ -260,8 +343,65 @@ private:
 	bool FindPath(float fromX, float fromY, float toX, float toY,
 	              std::vector<std::pair<float, float> >& out) const;
 	void SendHome(VillagerActor* villager, float fromX, float fromY);
+	void UpdateRepairs(int village, VillageLife& life);
+	void ArriveSettler(int village, VillageLife& life);
+	void UpdateIndoors();                       // 플레이어가 어느 집 안에 있는가
+	void UpdateDoors(const Input& input, float deltaSeconds);   // 문 앞에서 위로 걸으면 들어가고, 문 자리로 내려서면 나온다
+	void EnterHouse(const World::House& house);
+	void LeaveHouse();
+	void PlaceFollowers(float worldX, float worldY, float spreadY);   // 동행자 · 파티를 함께 옮긴다
+	float PocketLight(float worldX, float worldY) const;      // 방 띠의 바탕 밝기
+	void DrawClock(Renderer* renderer);
+	static long long BondKey(int a, int b);
 	void DeliverPlayerLetter(VillagerActor* receiver);
 	int NearestPopulatedVillage() const;
+
+	// ── 1막 수색(Search.cpp) ──
+	enum class HouseRole : unsigned char { Empty, Item, Clue, Monster, Sleeper };
+	enum class ClueCarrier : unsigned char { Diary, Remains, Scratches };
+	struct SearchPlan
+	{
+		bool built = false;
+		long long sleeperHouse = -1;
+		World::House sleeper = {};                      // 굳은 사람이 있는 집
+		bool hasSleeper = false;
+		std::unordered_map<long long, HouseRole> roles;
+		std::unordered_map<long long, int> clueOf;      // 단서가 있는 집 → 몇 번째 단서인가
+		std::vector<ClueCarrier> carriers;              // 단서마다 무엇에 남아 있는가
+		std::vector<std::string> titles;                // 단서마다 쪽지의 제목
+		std::vector<std::string> clues;                 // 단서마다 적힌 말
+		std::vector<std::string> summaries;             // 단서 기록에 남는 한 줄
+		std::vector<bool> found;
+		bool sleeperFound = false;
+	};
+	struct SearchState
+	{
+		long long house = -1;
+		int spot = -1;
+		float progress = 0.0f;     // 0~1. Space를 누르고 있는 동안 찬다
+		bool armed = false;        // 이 가구 앞에서 새로 눌렀는가
+	};
+	struct NoteState
+	{
+		bool open = false;
+		std::string title;
+		std::string text;          // '\n'으로 줄을 나눈다
+		float age = 0.0f;
+	};
+	SearchPlan& PlanFor(int regionX, int regionY) const;
+	SearchPlan* PlanOfHouse(const World::House& house) const;
+	HouseRole RoleOf(const World::House& house) const;
+	void BuildPlan(int regionX, int regionY, SearchPlan& plan) const;
+	int NearestSpot(bool& readable) const;          // 플레이어가 손 닿는 가구(없으면 -1)
+	void UpdateSearch(float deltaSeconds, const Input& input, bool pressed);
+	void FinishSearch(const World::House& house, int spotIndex);
+	void ReadClue(const World::House& house, int clueIndex);
+	void OnEnterHouse(const World::House& house);
+	void UpdateAmbush(float deltaSeconds);
+	void DrawSearchPrompt(Renderer* renderer);
+	void DrawNote(Renderer* renderer);
+	void DrawClueLog(Renderer* renderer);
+	unsigned int HouseHash(const World::House& house, unsigned int salt) const;
 
 	// ── 파티(Party.cpp) ──
 	// 모험가를 다음 마을까지 고용한다. 그 사람이 하는 대답을 돌려준다.
@@ -299,6 +439,8 @@ private:
 	void DrawMapSheets(Renderer* renderer, float worldCenterX, float worldCenterY, float scale,
 	                   float screenCenterX, float screenCenterY, float halfWidth, float halfHeight);
 	void UpdateBigMap();
+	// 지도에 찍을 자리. 집 안에 있는 것은 그 집 문 앞에 찍는다
+	std::pair<float, float> OnMap(float worldX, float worldY) const { ToOutside(worldX, worldY); return std::make_pair(worldX, worldY); }
 	void DrawBigMap(Renderer* renderer);
 
 	// ── 입력 ──
@@ -425,6 +567,29 @@ private:
 	int m_NextTripId = 1;
 	std::unordered_map<long long, World::House> m_Houses;   // 누군가 사는 집(열쇠 → 집)
 	float m_VillageTick = 0.0f;
+
+	// 집 안
+	std::unordered_set<long long> m_RepairedHouses;          // 고친 폐가
+	mutable std::unordered_map<long long, std::vector<FurnitureSpot> > m_Interiors;   // 가구 배치(처음 볼 때 만든다)
+	bool m_PlayerInside = false;
+	World::House m_PlayerHouse = {};
+	float m_AnchorX = 0.0f;                                   // 집 안이면 그 집 문 밖
+	float m_AnchorY = 0.0f;
+	float m_DoorCooldown = 0.0f;
+	float m_RoomLight = 0.0f;                                 // 플레이어가 든 방의 바탕 밝기                              // 드나든 직전에는 문이 다시 당기지 않는다
+
+	// 1막 수색
+	mutable std::unordered_map<long long, SearchPlan> m_SearchPlans;   // 구역 → 수색 판(처음 물을 때 만든다)
+	std::set<std::pair<long long, int> > m_SearchedSpots;    // (집, 가구 번호)
+	std::unordered_set<long long> m_VisitedHouses;            // 한 번이라도 들어가 본 집
+	SearchState m_Search;
+	NoteState m_Note;
+	long long m_AmbushHouse = -1;
+	float m_AmbushTimer = 0.0f;
+
+	// 하루와 이웃 사이
+	float m_Clock = kDaySeconds * 0.3f;                   // 아침 늦게 시작한다
+	std::unordered_map<long long, int> m_Bonds;           // BondKey(a, b) → 0~100
 
 	// 플레이어가 맡은 편지
 	struct LetterState

@@ -47,6 +47,32 @@ std::string Game::BuildStatusJson(float fps) const
 	out << "{";
 	out << "\"time\":" << Json::Number(m_Time);
 	out << ",\"fps\":" << Json::Number(fps);
+	out << ",\"day\":" << Json::Number(Day())
+	    << ",\"dayPhase\":" << Json::Number(DayPhase())
+	    << ",\"night\":" << Json::Number(IsNight() ? 1 : 0)
+	    << ",\"playerIndoors\":" << Json::Number(m_PlayerInside ? 1 : 0)
+	    << ",\"bonds\":" << Json::Number(static_cast<int>(m_Bonds.size()));
+
+	// ── 1막 수색 ── 들어가 본 집 · 뒤진 가구 · 지금 마을에서 찾은 단서
+	{
+		int cluesFound = 0;
+		int clues = 0;
+		const int regionX = Regions::RegionOfTile(FloorToInt(m_AnchorX / kTileSize));
+		const int regionY = Regions::RegionOfTile(FloorToInt(m_AnchorY / kTileSize));
+		if (m_Regions.VillageIndex(regionX, regionY) > 0)
+		{
+			const SearchPlan& plan = PlanFor(regionX, regionY);
+			clues = static_cast<int>(plan.found.size());
+			for (bool found : plan.found)
+			{
+				cluesFound += found ? 1 : 0;
+			}
+		}
+		out << ",\"search\":{\"visited\":" << Json::Number(static_cast<int>(m_VisitedHouses.size()))
+		    << ",\"searched\":" << Json::Number(static_cast<int>(m_SearchedSpots.size()))
+		    << ",\"clues\":" << Json::Number(clues)
+		    << ",\"cluesFound\":" << Json::Number(cluesFound) << "}";
+	}
 
 	// ── 플레이어 ──
 	{
@@ -273,6 +299,9 @@ std::string Game::BuildStatusJson(float fps) const
 			    << ",\"thefts\":" << Json::Number(it->second.thefts)
 			    << ",\"rumors\":" << Json::Number(static_cast<int>(it->second.rumors.size()))
 			    << ",\"mailNext\":" << Json::Number(it->second.mailTimer)
+			    << ",\"fund\":" << Json::Number(it->second.fund)
+			    << ",\"repairs\":" << Json::Number(it->second.repairs)
+			    << ",\"repairWork\":" << Json::Number(it->second.repairHouse >= 0 ? it->second.repairWork : 0.0f)
 			    << "}";
 		}
 	}

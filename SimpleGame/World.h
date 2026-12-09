@@ -148,7 +148,18 @@ public:
 	void SetRoute(const Regions* regions) { m_Route = regions; }
 
 	unsigned char TileAt(int tileX, int tileY) const;
+	// 타일 단위로 막혔는가. 길찾기가 쓴다 — 집은 통째로 막힌 것으로 본다(사람은 문으로만 드나든다).
 	bool IsBlocked(int tileX, int tileY) const;
+
+	// ── 집 ──
+	// 바깥의 집 칸은 통째로 막혀 있다. 문 앞에서 위로 걸으면 그 집의 방(Game · Interior.h)으로 옮겨 간다.
+
+	// 이 칸에 선 집. 없으면 NULL(집이 아닌 칸)
+	const House* HouseAt(int tileX, int tileY) const;
+	// 문 가운데의 x — 3D 모델의 문 자리와 같다(ModelLibrary::DoorOffset)
+	static float HouseDoorX(const House& house);
+	// 집을 가리키는 열쇠(왼쪽 위 칸). 마을 사람의 집 열쇠와 같은 꼴이다
+	static long long HouseKey(const House& house);
 
 	// 주어진 타일 범위에 걸치는 것들을 모은다. 필요한 범위만 요청할 것.
 	void CollectProps(int tileMinX, int tileMinY,

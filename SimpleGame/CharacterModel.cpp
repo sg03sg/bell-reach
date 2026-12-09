@@ -159,7 +159,7 @@ bool CharacterModel::Draw(ModelRenderer& renderer, float worldX, float worldY, c
 		return true;   // 그릴 것이 없다. 실패가 아니다
 	}
 
-	const Mat4 actor = renderer.ActorMatrix(worldX, worldY, m_Yaw, scale);
+	const Mat4 actor = renderer.ActorMatrix(worldX, worldY, m_Yaw, scale, params.lift);
 	m_Animator.Evaluate(m_Pose);
 	ComputeWorld(*m_Asset->rig, m_Pose, actor, m_World);
 

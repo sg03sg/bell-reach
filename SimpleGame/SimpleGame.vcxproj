@@ -167,6 +167,7 @@
     <ClInclude Include="ModelData.h" />
     <ClInclude Include="ModelRenderer.h" />
     <ClInclude Include="CharacterModel.h" />
+    <ClInclude Include="Interior.h" />
     <ClInclude Include="Input.h" />
     <ClInclude Include="LightGrid.h" />
     <ClInclude Include="Actor.h" />
@@ -226,6 +227,8 @@
     <ClCompile Include="ModelPose.cpp" />
     <ClCompile Include="ModelRenderer.cpp" />
     <ClCompile Include="CharacterModel.cpp" />
+    <ClCompile Include="Interior.cpp" />
+    <ClCompile Include="Search.cpp" />
     <ClCompile Include="Profiler.cpp" />
     <ClCompile Include="Progression.cpp" />
     <ClCompile Include="Regions.cpp" />

@@ -85,8 +85,445 @@ namespace
 
 bool Game::IsBlockedAtWorld(float worldX, float worldY) const
 {
-	return m_World.IsBlocked(FloorToInt(worldX / kTileSize),
-	                         FloorToInt(worldY / kTileSize));
+	// 방 띠 — 집 안. 방 둘레의 벽과 부딪히는 가구가 막고, 앞벽에는 문 자리 하나가 비어 있다
+	if (InPocketBand(worldY))
+	{
+		const World::House* house = HouseAtWorld(worldX, worldY);
+		if (house == NULL)
+		{
+			return true;   // 방과 방 사이는 아무것도 없는 곳이다
+		}
+		const float tile = static_cast<float>(kTileSize);
+		const Room room = Interior::RoomOf(*house);
+		float centerX = 0.0f;
+		float centerY = 0.0f;
+		RoomCenter(*house, centerX, centerY);
+		const float localX = (worldX - centerX) / tile;
+		const float localZ = (worldY - centerY) / tile;
+		const float halfW = room.width * 0.5f - Interior::kWall;
+		const float halfD = room.depth * 0.5f - Interior::kWall;
+		if (localZ > halfD)
+		{
+			return std::fabs(localX - Interior::DoorX(room)) >= 0.5f;   // 앞벽. 문 자리만 비었다
+		}
+		if (std::fabs(localX) > halfW || localZ < -halfD)
+		{
+			return true;
+		}
+		for (const FurnitureSpot& spot : InteriorOf(*house))
+		{
+			if (spot.blocks && std::fabs(localX - spot.x) < spot.halfX && std::fabs(localZ - spot.z) < spot.halfZ)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// 바깥 — 집 칸은 통째로 막혔다. 문 앞에서 위로 걸으면 방으로 옮겨 간다(UpdateDoors)
+	return m_World.IsBlocked(FloorToInt(worldX / kTileSize), FloorToInt(worldY / kTileSize));
+}
+
+// ═══ 집 안 ════════════════════════════════════════════════════════
+//
+// 방 띠: 집 (tileX, tileY)의 방은 타일 (tileX·4, tileY·4 + kPocketBandTiles)에서 시작한다.
+// 방(2w+2 × 2d+2)은 집 사각형을 네 배로 늘린 자리 안에 들어가므로 이웃 집의 방과 겹치지 않는다.
+//
+namespace
+{
+	bool InRoom(const World::House& house, int tileX, int tileY)
+	{
+		const Room room = Interior::RoomOf(house);
+		const int localX = tileX - house.tileX * Interior::kRoomScale;
+		const int localY = tileY - (house.tileY * Interior::kRoomScale + Interior::kPocketBandTiles);
+		return localX >= 0 && localX < room.width && localY >= 0 && localY < room.depth;
+	}
+}
+
+bool Game::InPocketBand(float worldY)
+{
+	return worldY >= Interior::kPocketBandTiles * 0.5f * kTileSize;
+}
+
+const World::House* Game::HouseAtWorld(float worldX, float worldY) const
+{
+	if (!InPocketBand(worldY))
+	{
+		return NULL;
+	}
+	const int tileX = FloorToInt(worldX / kTileSize);
+	const int tileY = FloorToInt(worldY / kTileSize);
+	// 방 띠의 칸을 넷으로 나누면 바깥 집의 칸이다. 바깥 지형은 그 자리로 묻는다
+	const World::House* house = m_World.HouseAt(World::FloorDiv(tileX, Interior::kRoomScale),
+	                                             World::FloorDiv(tileY - Interior::kPocketBandTiles, Interior::kRoomScale));
+	return (house != NULL && InRoom(*house, tileX, tileY)) ? house : NULL;
+}
+
+bool Game::IsPlayerIn(const World::House& house) const
+{
+	return m_PlayerInside && m_PlayerHouse.tileX == house.tileX && m_PlayerHouse.tileY == house.tileY;
+}
+
+void Game::RoomCenter(const World::House& house, float& worldX, float& worldY) const
+{
+	const float tile = static_cast<float>(kTileSize);
+	const Room room = Interior::RoomOf(house);
+	worldX = (house.tileX * Interior::kRoomScale + room.width * 0.5f) * tile;
+	worldY = (house.tileY * Interior::kRoomScale + Interior::kPocketBandTiles + room.depth * 0.5f) * tile;
+}
+
+void Game::DoorOutside(const World::House& house, float& worldX, float& worldY) const
+{
+	worldX = World::HouseDoorX(house);
+	worldY = (house.tileY + house.depth) * static_cast<float>(kTileSize) + 14.0f;
+}
+
+void Game::DoorInside(const World::House& house, float& worldX, float& worldY) const
+{
+	const float tile = static_cast<float>(kTileSize);
+	const Room room = Interior::RoomOf(house);
+	float centerX = 0.0f;
+	float centerY = 0.0f;
+	RoomCenter(house, centerX, centerY);
+	worldX = centerX + Interior::DoorX(room) * tile;
+	worldY = centerY + (room.depth * 0.5f - Interior::kWall) * tile - 16.0f;
+}
+
+bool Game::ToOutside(float& worldX, float& worldY) const
+{
+	if (!InPocketBand(worldY))
+	{
+		return false;
+	}
+	if (const World::House* house = HouseAtWorld(worldX, worldY))
+	{
+		DoorOutside(*house, worldX, worldY);
+	}
+	else
+	{
+		// 방 밖으로 밀려난 자리 — 칸을 넷으로 나눈 바깥 자리로 돌려놓는다
+		worldX = worldX / Interior::kRoomScale;
+		worldY = (worldY - Interior::kPocketBandTiles * static_cast<float>(kTileSize)) / Interior::kRoomScale;
+	}
+	return true;
+}
+
+bool Game::IsRuined(const World::House& house) const
+{
+	return house.ruined && m_RepairedHouses.count(World::HouseKey(house)) == 0;
+}
+
+RoomStyle Game::StyleOf(const World::House& house) const
+{
+	if (HouseOwner(World::HouseKey(house)) != NULL)
+	{
+		return RoomStyle::Home;
+	}
+	return IsRuined(house) ? RoomStyle::Ruined : RoomStyle::Abandoned;
+}
+
+const std::vector<FurnitureSpot>& Game::InteriorOf(const World::House& house) const
+{
+	const long long key = World::HouseKey(house);
+	auto found = m_Interiors.find(key);
+	if (found == m_Interiors.end())
+	{
+		found = m_Interiors.emplace(key, std::vector<FurnitureSpot>()).first;
+		const Room room = Interior::RoomOf(house);
+		Interior::Layout(room, StyleOf(house), found->second);
+
+		// 단서가 남은 집이면 쓰러진 사람이나 벽 글씨가 함께 있다
+		if (const SearchPlan* plan = PlanOfHouse(house))
+		{
+			auto clue = plan->clueOf.find(key);
+			if (clue != plan->clueOf.end())
+			{
+				const ClueCarrier carrier = plan->carriers[clue->second];
+				if (carrier == ClueCarrier::Remains)
+				{
+					found->second.push_back(Interior::RemainsSpot(room));
+				}
+				else if (carrier == ClueCarrier::Scratches)
+				{
+					found->second.push_back(Interior::ScratchesSpot(room));
+				}
+			}
+		}
+	}
+	return found->second;
+}
+
+float Game::RoomLight(const World::House& house) const
+{
+	if (HouseOwner(World::HouseKey(house)) != NULL)
+	{
+		return IsNight() ? 0.62f : 0.9f;   // 밤에는 화덕 불빛만
+	}
+	// 빈집. 종소리가 닿는 마을이면 창으로 빛이 든다. 아니면 등불을 비춰야 보인다
+	float outsideX = 0.0f;
+	float outsideY = 0.0f;
+	DoorOutside(house, outsideX, outsideY);
+	return (BeaconBrightness(outsideX, outsideY) > 0.0f) ? (IsNight() ? 0.34f : 0.5f) : 0.04f;
+}
+
+float Game::PocketLight(float worldX, float worldY) const
+{
+	if (m_PlayerInside)
+	{
+		const int tileX = FloorToInt(worldX / kTileSize);
+		const int tileY = FloorToInt(worldY / kTileSize);
+		if (InRoom(m_PlayerHouse, tileX, tileY))
+		{
+			return m_RoomLight;   // 플레이어가 든 방은 프레임마다 한 번 잰다(UpdateIndoors)
+		}
+	}
+	const World::House* house = HouseAtWorld(worldX, worldY);
+	return (house != NULL) ? RoomLight(*house) : 0.0f;
+}
+
+bool Game::HouseEntry(long long key, std::vector<std::pair<float, float> >& inward) const
+{
+	auto found = m_Houses.find(key);
+	if (found == m_Houses.end())
+	{
+		return false;
+	}
+	const World::House& house = found->second;
+	const float tile = static_cast<float>(kTileSize);
+	inward.clear();
+
+	float x = 0.0f;
+	float y = 0.0f;
+	DoorOutside(house, x, y);
+	inward.push_back(std::make_pair(x, y));
+	DoorInside(house, x, y);
+	inward.push_back(std::make_pair(x, y));
+
+	float centerX = 0.0f;
+	float centerY = 0.0f;
+	RoomCenter(house, centerX, centerY);
+	float restX = 0.0f;
+	float restZ = 0.0f;
+	Interior::RestSpot(Interior::RoomOf(house), restX, restZ);
+	inward.push_back(std::make_pair(centerX + restX * tile, centerY + restZ * tile));
+	return true;
+}
+
+const VillagerActor* Game::HouseOwner(long long key) const
+{
+	for (const VillagerActor* villager : m_Villagers)
+	{
+		if (villager->HouseKey() == key && !villager->IsDead())
+		{
+			return villager;
+		}
+	}
+	return NULL;
+}
+
+void Game::PlaceFollowers(float worldX, float worldY, float spreadY)
+{
+	// 동행자와 파티가 문을 함께 지난다. 막힌 자리면 플레이어 자리에 겹쳐 선다(곧 흩어진다)
+	auto place = [&](float x, float y, float& outX, float& outY)
+	{
+		outX = x;
+		outY = y;
+		if (IsBodyBlocked(x, y, 8.0f))
+		{
+			outX = worldX;
+			outY = worldY;
+		}
+	};
+	if (m_Companion != NULL)
+	{
+		float x = 0.0f;
+		float y = 0.0f;
+		place(worldX - 20.0f, worldY + spreadY, x, y);
+		m_Companion->SetPosition(x, y);
+	}
+	for (size_t i = 0; i < m_Party.size(); ++i)
+	{
+		if (VillagerActor* member = FindVillager(m_Party[i]))
+		{
+			const float side = (i % 2 == 0) ? 1.0f : -1.0f;
+			float x = 0.0f;
+			float y = 0.0f;
+			place(worldX + side * (20.0f + 14.0f * static_cast<float>(i / 2)),
+			      worldY + spreadY * (1.0f + 0.5f * static_cast<float>(i)), x, y);
+			member->SetPosition(x, y);
+			member->ClearPath();
+		}
+	}
+}
+
+void Game::EnterHouse(const World::House& house)
+{
+	float x = 0.0f;
+	float y = 0.0f;
+	DoorInside(house, x, y);
+	m_Player->PlaceAt(x, y);
+	m_PlayerX = x;
+	m_PlayerY = y;
+	m_CameraX = x;
+	m_CameraY = y;
+	m_DoorCooldown = 0.35f;
+	UpdateIndoors();
+	PlaceFollowers(x, y, -22.0f);   // 문 안쪽으로 한 걸음 더
+	OnEnterHouse(house);
+}
+
+void Game::LeaveHouse()
+{
+	if (!m_PlayerInside)
+	{
+		return;
+	}
+	float x = 0.0f;
+	float y = 0.0f;
+	DoorOutside(m_PlayerHouse, x, y);
+	m_Player->PlaceAt(x, y);
+	m_PlayerX = x;
+	m_PlayerY = y;
+	m_CameraX = x;
+	m_CameraY = y;
+	m_DoorCooldown = 0.35f;
+	m_Search = SearchState();
+	UpdateIndoors();
+	PlaceFollowers(x, y, 20.0f);
+}
+
+void Game::UpdateDoors(const Input& input, float deltaSeconds)
+{
+	m_DoorCooldown = std::max(0.0f, m_DoorCooldown - deltaSeconds);
+	if (m_DoorCooldown > 0.0f)
+	{
+		return;
+	}
+	const float tile = static_cast<float>(kTileSize);
+	const float body = 9.0f;   // 플레이어 몸 반 폭(kPlayerHalfSize)
+
+	if (m_PlayerInside)
+	{
+		// 문 자리 앞에서 아래로 걸으면 나간다. 문 칸에 딱 맞춰 서지 않아도 된다
+		if (!input.MoveDown())
+		{
+			return;
+		}
+		const Room room = Interior::RoomOf(m_PlayerHouse);
+		float centerX = 0.0f;
+		float centerY = 0.0f;
+		RoomCenter(m_PlayerHouse, centerX, centerY);
+		const float doorX = centerX + Interior::DoorX(room) * tile;
+		const float frontInner = centerY + (room.depth * 0.5f - Interior::kWall) * tile;
+		if (std::fabs(m_PlayerX - doorX) < tile * 0.75f && m_PlayerY + body > frontInner - 4.0f)
+		{
+			LeaveHouse();
+		}
+		return;
+	}
+
+	// 바깥 — 집 앞벽에 붙어 문 앞에서 위로 걸으면 들어간다
+	if (!input.MoveUp())
+	{
+		return;
+	}
+	const int tileX = FloorToInt(m_PlayerX / kTileSize);
+	const int tileY = FloorToInt((m_PlayerY - body - 6.0f) / kTileSize);
+	if (m_World.TileAt(tileX, tileY) != World::kHouse)
+	{
+		return;
+	}
+	const World::House* house = m_World.HouseAt(tileX, tileY);
+	if (house == NULL)
+	{
+		return;
+	}
+	const float bottom = (house->tileY + house->depth) * tile;
+	if (std::fabs(m_PlayerX - World::HouseDoorX(*house)) < 18.0f && m_PlayerY - body < bottom + 6.0f)
+	{
+		const World::House entered = *house;   // 지형 캐시의 포인터는 오래 들고 있지 않는다
+		EnterHouse(entered);
+	}
+}
+
+void Game::DebugEnterHouse(bool night)
+{
+	const float tile = static_cast<float>(kTileSize);
+	long long bestKey = -1;
+	float bestDistance = 1.0e30f;
+	for (const auto& entry : m_Houses)
+	{
+		const World::House& house = entry.second;
+		const float x = (house.tileX + house.width * 0.5f) * tile;
+		const float y = (house.tileY + house.depth * 0.5f) * tile;
+		const float distance = Distance(x, y, m_AnchorX, m_AnchorY);
+		if (distance < bestDistance)
+		{
+			bestDistance = distance;
+			bestKey = entry.first;
+		}
+	}
+	auto found = m_Houses.find(bestKey);
+	if (found == m_Houses.end())
+	{
+		std::cout << "[캡처] 들어갈 집이 없다\n";
+		return;
+	}
+	const World::House house = found->second;
+	EnterHouse(house);
+
+	// 방 가운데에서 문 쪽으로 조금 — 깔개 앞
+	float centerX = 0.0f;
+	float centerY = 0.0f;
+	RoomCenter(house, centerX, centerY);
+	const float x = centerX;
+	const float y = centerY + tile * 0.9f;
+	m_Player->PlaceAt(x, y);
+	m_PlayerX = x;
+	m_PlayerY = y;
+	m_CameraX = x;
+	m_CameraY = y;
+	UpdateIndoors();
+
+	if (night)
+	{
+		m_Clock = std::floor(m_Clock / kDaySeconds) * kDaySeconds + kDaySeconds * 0.86f;
+		std::vector<std::pair<float, float> > inward;
+		for (VillagerActor* villager : m_Villagers)
+		{
+			if (villager->HouseKey() == bestKey && HouseEntry(bestKey, inward))
+			{
+				villager->DebugSleepAt(inward[2].first, inward[2].second);
+				break;
+			}
+		}
+	}
+	std::cout << "[캡처] 집 안으로: " << static_cast<int>(x) << ", " << static_cast<int>(y)
+	          << (night ? " (밤)" : "") << "\n";
+}
+
+void Game::UpdateIndoors()
+{
+	const World::House* house = HouseAtWorld(m_PlayerX, m_PlayerY);
+	m_PlayerInside = (house != NULL);
+	m_AnchorX = m_PlayerX;
+	m_AnchorY = m_PlayerY;
+	if (house != NULL)
+	{
+		m_PlayerHouse = *house;
+		DoorOutside(m_PlayerHouse, m_AnchorX, m_AnchorY);
+		m_RoomLight = RoomLight(m_PlayerHouse);
+	}
+	else if (InPocketBand(m_PlayerY))
+	{
+		// 방 밖으로 밀려났다(그럴 일은 없어야 한다). 가까운 바깥으로 돌려보낸다
+		ToOutside(m_AnchorX, m_AnchorY);
+		m_Player->PlaceAt(m_AnchorX, m_AnchorY);
+		m_PlayerX = m_AnchorX;
+		m_PlayerY = m_AnchorY;
+		m_CameraX = m_PlayerX;
+		m_CameraY = m_PlayerY;
+	}
 }
 
 float Game::StructureShade(float worldX, float worldY) const
@@ -98,6 +535,10 @@ float Game::StructureShade(float worldX, float worldY) const
 
 void Game::RecordExplored()
 {
+	if (m_PlayerInside)
+	{
+		return;   // 집 안은 지도에 남지 않는다
+	}
 	// 지금 화면에서 밝혀진 칸을 기억한다. 사물이 드러나는 밝기와 같은 문턱을 써서
 	// "무엇이 있는지 본 곳"만 지도에 남긴다.
 	const int firstTileX = FloorToInt((m_CameraX - m_WindowWidth * 0.5f) / kTileSize);
@@ -124,11 +565,14 @@ void Game::RecordExplored()
 void Game::RefreshNearbyRegions()
 {
 	// 화면보다 넉넉하게 잡아, 화면 밖 종탑의 불빛도 가장자리로 새어 들어온다.
+	// 집 안이면 그 집 문 밖을 가운데로 잡는다 — 방 띠에는 구역이 없다.
 	const float margin = BeaconRadius();
-	const int tileMinX = FloorToInt((m_CameraX - m_WindowWidth * 0.5f - margin) / kTileSize);
-	const int tileMaxX = FloorToInt((m_CameraX + m_WindowWidth * 0.5f + margin) / kTileSize);
-	const int tileMinY = FloorToInt((m_CameraY - m_WindowHeight * 0.5f - margin) / kTileSize);
-	const int tileMaxY = FloorToInt((m_CameraY + m_WindowHeight * 0.5f + margin) / kTileSize);
+	const float lookX = m_PlayerInside ? m_AnchorX : m_CameraX;
+	const float lookY = m_PlayerInside ? m_AnchorY : m_CameraY;
+	const int tileMinX = FloorToInt((lookX - m_WindowWidth * 0.5f - margin) / kTileSize);
+	const int tileMaxX = FloorToInt((lookX + m_WindowWidth * 0.5f + margin) / kTileSize);
+	const int tileMinY = FloorToInt((lookY - m_WindowHeight * 0.5f - margin) / kTileSize);
+	const int tileMaxY = FloorToInt((lookY + m_WindowHeight * 0.5f + margin) / kTileSize);
 
 	m_NearbyRegions.clear();
 	m_Regions.CollectOverlapping(tileMinX, tileMinY, tileMaxX, tileMaxY, m_NearbyRegions);
@@ -179,6 +623,11 @@ float Game::BeaconBrightness(float worldX, float worldY) const
 
 float Game::TotalBrightness(float worldX, float worldY) const
 {
+	// 방 띠에는 종탑 빛이 닿지 않는다. 대신 방마다 바탕 밝기가 있다(화덕 · 창)
+	if (InPocketBand(worldY))
+	{
+		return std::max(m_Light.BrightnessAt(worldX, worldY), PocketLight(worldX, worldY));
+	}
 	return std::max(m_Light.BrightnessAt(worldX, worldY),
 	                BeaconBrightness(worldX, worldY));
 }
@@ -200,8 +649,9 @@ const Regions::Region* Game::FindTalkableSleeper() const
 			continue;
 		}
 
-		const float sleeperX = TileToWorld(region.sleeperTileX);
-		const float sleeperY = TileToWorld(region.sleeperTileY);
+		float sleeperX = 0.0f;
+		float sleeperY = 0.0f;
+		SleeperPosition(region, sleeperX, sleeperY);
 		if (Distance(m_PlayerX, m_PlayerY, sleeperX, sleeperY) <= kWakeReach)
 		{
 			return &region;
@@ -225,13 +675,18 @@ bool Game::TryStartTalk()
 
 void Game::StartDialogue(const Regions::Region& region)
 {
-	const float sleeperX = TileToWorld(region.sleeperTileX);
-	const float sleeperY = TileToWorld(region.sleeperTileY);
+	float sleeperX = 0.0f;
+	float sleeperY = 0.0f;
+	SleeperPosition(region, sleeperX, sleeperY);
 	const float towerX = TileToWorld(region.towerTileX);
 	const float towerY = TileToWorld(region.towerTileY);
 
+	// 종탑이 어느 쪽인지는 그 집 문 밖에서 잰다
+	float outsideX = sleeperX;
+	float outsideY = sleeperY;
+	ToOutside(outsideX, outsideY);
 	const DialogueScript& script = WakeScript(static_cast<int>(region.personSeed % WakeScriptCount()));
-	const std::string direction = DirectionName(towerX - sleeperX, towerY - sleeperY);
+	const std::string direction = DirectionName(towerX - outsideX, towerY - outsideY);
 
 	m_Dialogue = DialogueState();
 	m_Dialogue.active = true;
@@ -292,8 +747,11 @@ void Game::FinishDialogue()
 
 	// 대화가 끝나야 비로소 일어나 따라나선다.
 	// 이제부터는 플레이어가 지나온 궤적을 따라 걷는다.
+	float sleeperX = 0.0f;
+	float sleeperY = 0.0f;
+	SleeperPosition(region, sleeperX, sleeperY);
 	m_Companion = static_cast<CompanionActor*>(m_Scene.Spawn(std::unique_ptr<Actor>(
-		new CompanionActor(TileToWorld(region.sleeperTileX), TileToWorld(region.sleeperTileY),
+		new CompanionActor(sleeperX, sleeperY,
 		                   region.regionX, region.regionY,
 		                   Perks::Wrap(static_cast<int>(region.personSeed))))));
 	m_Regions.MarkWoken(region.regionX, region.regionY);
@@ -405,11 +863,35 @@ void Game::HandleInteraction(float deltaSeconds, const Input& input)
 	const bool interact = input.Interact();
 	const bool interactPressed = interact && !m_PrevInteract;
 
+	// 쪽지를 읽는 중이면 Space는 쪽지를 덮는다
+	if (m_Note.open)
+	{
+		m_Note.age += deltaSeconds;
+		if (interactPressed)
+		{
+			m_Note.open = false;
+			m_PrevInteract = interact;
+			m_PrevPlaceFire = input.PlaceFire();
+			return;
+		}
+	}
+
 	if (interactPressed && (TryStartTalk() || TryStartTrade()))
 	{
 		m_PrevInteract = interact;
 		m_PrevPlaceFire = input.PlaceFire();
+		m_Search = SearchState();
 		return;   // 대화가 열린 프레임에는 종을 당기거나 화톳불을 놓지 않는다
+	}
+
+	// 집 안 — 가구를 뒤지고(누르고 있기) 단서를 읽는다(누르기)
+	if (m_PlayerInside)
+	{
+		UpdateSearch(deltaSeconds, input, interactPressed);
+	}
+	else
+	{
+		m_Search = SearchState();
 	}
 
 	UpdateRinging(deltaSeconds, interact);
@@ -504,6 +986,7 @@ void Game::DrawHud(Renderer* renderer)
 	}
 
 	DrawPartyHud(renderer);
+	DrawClock(renderer);
 
 	// 가방 · 파티 창 · 큰 지도가 열려 있으면 미니맵은 쉰다(그 창들이 같은 자리를 덮는다)
 	if (!m_InventoryOpen && !m_PartyScreen.open && !m_BigMap.open)
@@ -525,6 +1008,8 @@ void Game::DrawHud(Renderer* renderer)
 	}
 
 	DrawItemNote(renderer);
+	DrawClueLog(renderer);
+	DrawNote(renderer);
 
 	if (m_InventoryOpen)
 	{
@@ -575,9 +1060,14 @@ void Game::DrawPrompts(Renderer* renderer)
 	// 말을 걸 수 있는 사람
 	if (const Regions::Region* region = FindTalkableSleeper())
 	{
-		DrawPrompt(renderer, "Space  말 걸기",
-		           ToRenderX(TileToWorld(region->sleeperTileX)),
-		           ToRenderY(TileToWorld(region->sleeperTileY)) + 50.0f);
+		float sleeperX = 0.0f;
+		float sleeperY = 0.0f;
+		SleeperPosition(*region, sleeperX, sleeperY);
+		DrawPrompt(renderer, "Space  말 걸기", ToRenderX(sleeperX), ToRenderY(sleeperY) + 50.0f);
+	}
+	else
+	{
+		DrawSearchPrompt(renderer);   // 집 안의 뒤질 곳 · 읽을 것
 	}
 
 	// 말을 걸 수 있는 마을 사람. 거래하는 사람이면 무엇을 파는지 이름으로 안다.
@@ -984,6 +1474,8 @@ void Game::Initialize(int windowWidth, int windowHeight, unsigned int seed)
 	m_PlayerY = m_StartY;
 	m_CameraX = m_StartX;
 	m_CameraY = m_StartY;
+	m_AnchorX = m_StartX;
+	m_AnchorY = m_StartY;
 
 	// 장면에 땅과 플레이어를 놓는다. 나머지는 걸어 들어가는 대로 놓인다.
 	m_Scene.Spawn(std::unique_ptr<Actor>(new GroundActor()));
@@ -1113,8 +1605,11 @@ void Game::LoadRegion(int regionX, int regionY)
 	// 이미 따라나선 사람 자리에는 아무도 서 있지 않는다.
 	if (!region.woken)
 	{
+		float sleeperX = 0.0f;
+		float sleeperY = 0.0f;
+		SleeperPosition(region, sleeperX, sleeperY);   // 마을의 집 한 채 안
 		Actor* sleeper = m_Scene.Spawn(std::unique_ptr<Actor>(new SleeperActor(
-			regionX, regionY, TileToWorld(region.sleeperTileX), TileToWorld(region.sleeperTileY))));
+			regionX, regionY, sleeperX, sleeperY)));
 		sleeper->SetStreamKey(key);
 	}
 
@@ -1137,11 +1632,12 @@ void Game::UnloadKey(long long key)
 void Game::StreamActors()
 {
 	// 화면보다 한 청크쯤 넉넉하게 — 화면 가장자리에서 집이 불쑥 나타나지 않게.
+	// 집 안에 있으면 그 집 문 밖을 둘레로 놓아 둔다 — 나왔을 때 바깥이 그대로 있다.
 	const float margin = static_cast<float>(World::kChunkTiles * kTileSize);
-	const int firstChunkX = World::FloorDiv(FloorToInt((m_PlayerX - m_WindowWidth * 0.5f - margin) / kTileSize), World::kChunkTiles);
-	const int lastChunkX  = World::FloorDiv(FloorToInt((m_PlayerX + m_WindowWidth * 0.5f + margin) / kTileSize), World::kChunkTiles);
-	const int firstChunkY = World::FloorDiv(FloorToInt((m_PlayerY - m_WindowHeight * 0.5f - margin) / kTileSize), World::kChunkTiles);
-	const int lastChunkY  = World::FloorDiv(FloorToInt((m_PlayerY + m_WindowHeight * 0.5f + margin) / kTileSize), World::kChunkTiles);
+	const int firstChunkX = World::FloorDiv(FloorToInt((m_AnchorX - m_WindowWidth * 0.5f - margin) / kTileSize), World::kChunkTiles);
+	const int lastChunkX  = World::FloorDiv(FloorToInt((m_AnchorX + m_WindowWidth * 0.5f + margin) / kTileSize), World::kChunkTiles);
+	const int firstChunkY = World::FloorDiv(FloorToInt((m_AnchorY - m_WindowHeight * 0.5f - margin) / kTileSize), World::kChunkTiles);
+	const int lastChunkY  = World::FloorDiv(FloorToInt((m_AnchorY + m_WindowHeight * 0.5f + margin) / kTileSize), World::kChunkTiles);
 
 	std::unordered_set<long long> wanted;
 	for (int chunkY = firstChunkY; chunkY <= lastChunkY; ++chunkY)
@@ -1455,7 +1951,7 @@ void Game::SpawnEnemies(float deltaSeconds)
 
 			// 걸을 수 있는 칸에만. 맵 생성이 모든 걸을 수 있는 칸을 길과 이어 두었으므로
 			// 여기서 나타난 적은 반드시 플레이어에게 닿을 수 있다.
-			if (IsBlockedAtWorld(x, y) || BeaconBrightness(x, y) > 0.0f
+			if (IsBlockedAtWorld(x, y) || IsIndoors(x, y) || BeaconBrightness(x, y) > 0.0f
 			 || TotalBrightness(x, y) >= 0.2f)
 			{
 				continue;
@@ -1556,7 +2052,7 @@ void Game::SpawnOutskirts(float deltaSeconds)
 		{
 			continue;
 		}
-		if (IsBlockedAtWorld(x, y) || BeaconBrightness(x, y) > 0.0f)
+		if (IsBlockedAtWorld(x, y) || IsIndoors(x, y) || BeaconBrightness(x, y) > 0.0f)
 		{
 			continue;
 		}
@@ -1572,9 +2068,17 @@ void Game::SpawnOutskirts(float deltaSeconds)
 
 void Game::UpdateSpawning(float deltaSeconds)
 {
-	SpawnWardens();
-	SpawnEnemies(deltaSeconds);
-	SpawnOutskirts(deltaSeconds);
+	// 집 안에는 바깥의 어둠이 따라 들어오지 않는다. 숨어 있던 것(UpdateAmbush)만 있다
+	if (m_PlayerInside)
+	{
+		UpdateAmbush(deltaSeconds);
+	}
+	else
+	{
+		SpawnWardens();
+		SpawnEnemies(deltaSeconds);
+		SpawnOutskirts(deltaSeconds);
+	}
 
 	if (m_PendingRespawn)
 	{
@@ -1591,7 +2095,7 @@ void Game::RespawnPlayer()
 	// 쓰러지면 가장 가까운 되찾은 종탑 앞, 없으면 처음 자리에서 다시 일어선다.
 	float bestX = m_StartX;
 	float bestY = m_StartY;
-	float best = Distance(m_PlayerX, m_PlayerY, m_StartX, m_StartY);
+	float best = Distance(m_AnchorX, m_AnchorY, m_StartX, m_StartY);   // 집 안에서 쓰러졌으면 그 집 문 밖에서 잰다
 
 	std::vector<Regions::Region> rung;
 	m_Regions.CollectRung(rung);
@@ -1599,7 +2103,7 @@ void Game::RespawnPlayer()
 	{
 		const float x = TileToWorld(rung[i].towerTileX);
 		const float y = TileToWorld(rung[i].towerTileY) + 64.0f;
-		const float distance = Distance(m_PlayerX, m_PlayerY, x, y);
+		const float distance = Distance(m_AnchorX, m_AnchorY, x, y);
 		if (distance < best)
 		{
 			best = distance;
@@ -1613,6 +2117,9 @@ void Game::RespawnPlayer()
 	m_PlayerY = bestY;
 	m_CameraX = bestX;
 	m_CameraY = bestY;
+	UpdateIndoors();
+	m_Search = SearchState();
+	m_AmbushHouse = -1;
 
 	// 어둠은 흩어지고, 곁에 있던 사람은 함께 옮겨 온다.
 	m_Scene.ForEach([](Actor& actor)
@@ -1680,6 +2187,11 @@ void Game::TrackInput(const Input& input)
 
 bool Game::CloseOverlay()
 {
+	if (m_Note.open)
+	{
+		m_Note.open = false;
+		return true;
+	}
 	if (m_BigMap.open)
 	{
 		m_BigMap.open = false;
@@ -1745,8 +2257,8 @@ void Game::Update(float deltaSeconds, const Input& input)
 			m_InventoryOpen = false;
 			m_Drag = DragState();
 			m_PartyScreen.open = false;
-			m_BigMap.centerX = m_PlayerX;   // 열 때마다 내가 선 곳에서 시작한다
-			m_BigMap.centerY = m_PlayerY;
+			m_BigMap.centerX = m_AnchorX;   // 열 때마다 내가 선 곳에서 시작한다(집 안이면 그 집)
+			m_BigMap.centerY = m_AnchorY;
 		}
 	}
 	if (KeyPressed('i'))
@@ -1813,6 +2325,11 @@ void Game::Update(float deltaSeconds, const Input& input)
 	// 액터들이 움직인 뒤의 자리
 	m_PlayerX = m_Player->WorldX();
 	m_PlayerY = m_Player->WorldY();
+	UpdateIndoors();
+	UpdateDoors(input, deltaSeconds);   // 문을 지나면 방 띠와 바깥을 오간다
+
+	// 하루가 흐른다. 대화 · 거래 · 창을 여는 동안은 멈춘다(위에서 이미 돌아갔다)
+	m_Clock += deltaSeconds;
 
 	// 카메라는 살짝 늦게 따라온다. 방향을 꺾을 때 화면이 덜 튄다.
 	const float follow = std::min(1.0f, deltaSeconds * 8.0f);
@@ -1928,9 +2445,9 @@ namespace
 
 void Game::DrawMist(Renderer* renderer)
 {
-	if (!m_ShowMist)
+	if (!m_ShowMist || m_PlayerInside)
 	{
-		return;
+		return;   // 집 안에는 연무가 없다. 어둠은 방의 밝기가 맡는다
 	}
 	renderer->SetTag(DrawTag::Mist);
 
